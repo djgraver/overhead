@@ -2,8 +2,9 @@
 import { surf, M, C, wob } from './wave.js';
 const o = {}, o2 = {}; const R = () => Math.random(), N = () => (R() + R() + R() - 1.5) * 1.15;
 export class Sea {
-  constructor(g) { this.g = g; this.t = 40; this.xb = 0; this.speed = 7.6; this.acc = 0; this.x0 = 0; this.size = 1; this.wind = 1; this.dens = 1; }
-  // x0: render origin in world x, keeps numbers small
+  constructor(g) { this.g = g; this.t = 40; this.xb = 0; this.speed = 7.6; this.acc = 0; this.x0 = 0; this.setSize(1); this.wind = 1; this.dens = 1; }
+  // A bigger wave is the same wave seen by a smaller surfer, in slower time. k: metres to wave units; q: how fast the wave's clock runs.
+  setSize(z) { this.size = z; this.k = 1 / z; this.q = z < 1 ? Math.pow(z, -.25) : Math.pow(z, -.42); }
   step(dt, viewX) {
     this.t += dt; this.xb += this.speed * dt; const sp = this.g.spray, xb = this.xb; let k = this.acc += dt;
     const V = -0; // world-fixed particles: no drift along x

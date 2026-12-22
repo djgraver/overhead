@@ -115,7 +115,7 @@ export function makeRider(shared) {
   const bs = (f, t, u, out) => out.copy(O).addScaledVector(F, f).addScaledVector(T, t).addScaledVector(Up, u), bb = (f, t, u, out) => out.copy(O).addScaledVector(F, f).addScaledVector(Tb, t).addScaledVector(Ub, u); // on the board, and in the rider's own more upright balance
   const wob = (a, b, c) => Math.sin(st.time * a + c) * .6 + Math.sin(st.time * b + c * 2.3 + 1) * .4;
   const pushOut = (p, a, b, r) => { const ab = v[10].copy(b).sub(a), t = cl(v[11].copy(p).sub(a).dot(ab) / ab.lengthSq(), 0, 1), q = v[12].copy(a).addScaledVector(ab, t), d = v[13].copy(p).sub(q), l = d.length(); if (l < r) p.addScaledVector(d, (r - l) / Math.max(l, .02)); };
-  const rider = { body, board, own, st, POSES, X, B, R, ARM, REST,
+  const rider = { body, board, own, st, POSES, X, B, R, ARM, REST, k: 1, // k: size of the body in wave units, small on a big wave
     pose(dt) {
       let sum = 0; for (const w in st.weights) sum += st.weights[w]; st.dt = dt; const live = 1 - cl(cur.prone * 1.4, 0, 1), add = rider.add;
       // the living part on top of the pose: knees soaking up load and chop, hips swaying, arms keeping balance
@@ -127,7 +127,7 @@ export function makeRider(shared) {
     add: {},
     // pos: deck centre, quat maps board (x right, y up, z nose) to world. In a fall, sep lets board and rider part.
     update(pos, quat, sep) {
-      const c = cur, time = st.time, dt = st.dt; board.position.copy(sep ? sep.boardPos : pos); board.quaternion.copy(sep ? sep.boardQ : quat); board.updateMatrixWorld(); const ns = st.stance > 0 ? 1 : -1; // the nose is on the left of a regular rider, the right of a goofy one
+      const c = cur, time = st.time, dt = st.dt; board.position.copy(sep ? sep.boardPos : pos); board.quaternion.copy(sep ? sep.boardQ : quat); board.scale.setScalar(rider.k); board.updateMatrixWorld(); const ns = st.stance > 0 ? 1 : -1; // the nose is on the left of a regular rider, the right of a goofy one
       O.copy(pos); F.set(0, 0, 1).applyQuaternion(quat); Up.set(0, 1, 0).applyQuaternion(quat); T.set(1, 0, 0).applyQuaternion(quat).multiplyScalar(-st.stance);
       const pr = cl(c.prone, 0, 1), stand = 1 - pr;
       Ub.copy(Up); if (!sep) Ub.y += .30 * stand * st.upright + Math.max(0, .2 - Up.y) * .9 * Math.max(0, st.upright); if (!sep) { Ub.normalize().addScaledVector(T, .22 * st.turn * stand); if (Ub.y < .62) Ub.y += (.62 - Ub.y) * .8 * stand * Math.max(0, st.upright); } Ub.addScaledVector(F, -Ub.dot(F)).normalize(); Tb.copy(T).addScaledVector(Ub, -T.dot(Ub)).normalize();
@@ -164,7 +164,7 @@ export function makeRider(shared) {
         if (pr > .02) { const ph = st.paddle * 6.283 + (s === 'L' ? 0 : Math.PI), pw = st.paddleOn ? 1 : 0, side = v[13].crossVectors(F, Up).multiplyScalar(-sd), hands = mx(-.22, -.05, sm(.72, 1, pr)); bs(c.hf + mx(.34, .62, sm(.72, 1, pr)) + pw * Math.cos(ph) * .42, 0, c.hu + hands + pw * (.02 + Math.sin(ph) * .26), v[14]).addScaledVector(side, .25 + pw * .06); h.lerp(v[14], sm(0, .6, pr)); }
         { const t = v[14].copy(h).sub(X[B.chest]).applyQuaternion(q1.copy(Rc).invert()); if (dt > 0 && A.on) { const g = v[13].copy(t).sub(A.loc).multiplyScalar(1 - Math.exp(-dt * 38)).clampLength(0, 8.5 * dt); A.loc.add(g); } else A.loc.copy(t); A.on = !st.fresh; h.copy(A.loc).applyQuaternion(Rc).add(X[B.chest]); } // no arm moves faster than muscle can take it
         // elbows hang down and behind the arm; overhead they open to the side
-        { const up = sm(.15, .85, y); pole.copy(Co).multiplyScalar(mx(.45, 1, up)).addScaledVector(Cu, mx(-.62, -.12, up)).addScaledVector(Cf, mx(-.48, -.12, up)); }
+        { const up = sm(.15, .85, y); pole.copy(Co).multiplyScalar(mx(.45, 1, up)).addScaledVector(Cu, mx(-.62, -.12, up)).addScaledVector(Cf, mx(-.48, -.12, up)); if (pr > .3) pole.lerp(v[14].crossVectors(F, Up).multiplyScalar(-sd * .75).addScaledVector(Up, .8), sm(.3, .8, pr)); }
         limb(iA, iF, iH, h, pole, A.rp, .985);
         // half the roll of the upper arm is taken up by the shoulder, so the sleeve doesn't wring
         const iD = B['delt' + s]; X[iD].copy(X[iA]); { const r0 = v[10].copy(REST[iF]).sub(REST[iA]).normalize().applyQuaternion(R[iC]), r1 = v[11].copy(X[iF]).sub(X[iA]).normalize(); q1.setFromUnitVectors(r0, r1).multiply(R[iC]); R[iD].copy(q1).slerp(R[iA], .45); }
@@ -190,7 +190,9 @@ export function makeRider(shared) {
       cap(0, X[0], X[B.chest], .15); cap(1, X[B.chest], X[B.neck], .16); tmp.set(0, .13, .02).applyQuaternion(R[B.head]).add(X[B.head]); cap(2, X[B.head], tmp, .095);
       let i = 3; for (const s of 'LR') { cap(i++, X[B['leg' + s]], X[B['shin' + s]], .085); cap(i++, X[B['shin' + s]], X[B['foot' + s]], .055); cap(i++, X[B['arm' + s]], X[B['fore' + s]], .048); }
       tmp.set(0, 0, .80).applyQuaternion(board.quaternion).add(board.position); tmp2.set(0, 0, -.80).applyQuaternion(board.quaternion).add(board.position); cap(9, tmp, tmp2, .13); cap(10, X[B.foreL], X[B.handL], .04);
-      shared.uBody.value.set(X[0].x, X[0].y, X[0].z, 1.25);
+      // everything above is in metres around the deck; bring it to the size it has beside this wave
+      const k = rider.k; if (k !== 1) { const o = [O.x, O.y, O.z], bp = board.position, b0 = [bp.x, bp.y, bp.z]; for (let i = 0; i < NB * 3; i++) { const b = bones[i]; b.x *= k; b.y *= k; b.z *= k; b.w = o[i % 3] + (b.w - o[i % 3]) * k; } for (let i = 0; i < NCAP; i++) { const p = i === 9 ? b0 : o; for (const c of [C[i], E[i]]) c.set(p[0] + (c.x - p[0]) * k, p[1] + (c.y - p[1]) * k, p[2] + (c.z - p[2]) * k, c.w * k); } for (const x of X) x.sub(O).multiplyScalar(k).add(O); }
+      shared.uBody.value.set(X[0].x, X[0].y, X[0].z, 1.25 * k);
     } };
   return rider;
 }

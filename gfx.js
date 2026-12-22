@@ -36,7 +36,7 @@ export async function createGfx(canvas, opt = {}) {
     renderer.setPixelRatio(1); W = Math.max(2, Math.round(w * pr)); H = Math.max(2, Math.round(h * pr)); renderer.setSize(W, H, false); rt?.dispose(); blooms.forEach(b => b.dispose());
     rt = new THREE.WebGLRenderTarget(W, H, { ...rtOpt, samples: opt.msaa ?? 4, depthBuffer: true }); blooms = [4, 12, 36].map(k => new THREE.WebGLRenderTarget(Math.max(2, W / k | 0), Math.max(2, H / k | 0), { ...rtOpt, depthBuffer: false })); camera.aspect = w / h; fin.uniforms.asp.value = w / h; camera.updateProjectionMatrix();
   }
-  const g = { opt, renderer, scene, camera, U, spray, water, fin: fin.uniforms, resize, sky: null, skyName: '',
+  const g = { opt, renderer, scene, camera, U, spray, water, dome, fin: fin.uniforms, resize, sky: null, skyName: '',
     setSky(k) { const P = SKIES[k]; g.sky?.dispose(); g.sky = makeSky(renderer, P, opt.skyW ?? 4096); g.skyName = k; U.tSky.value = g.sky.texture; U.uSun.value.copy(v3(P.sun)).normalize(); U.uSunCol.value.set(...P.sunCol); U.uSunI.value = P.sunI; U.uHaze.value.set(...P.haze); U.uDeep.value.set(...P.deep); U.uScat.value.set(...P.scat); U.uAbs.value.set(...P.absorb); const m = (i) => (P.zen[i] * .45 + P.hor[i] * .45 + P.cloudCol[i] * P.cloud * .18); U.uAmb.value.set(m(0), m(1), m(2)).multiplyScalar(.98); fin.uniforms.expo.value = P.expo; },
     render() {
       camera.updateMatrixWorld(); U.uCam.value.setFromMatrixPosition(camera.matrixWorld); U.uInvVP.value.copy(camera.projectionMatrix).multiply(camera.matrixWorldInverse).invert();

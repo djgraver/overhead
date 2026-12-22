@@ -56,7 +56,7 @@ void main(){
   float patchy=texture(tFoam,m/97.).b*.6+texture(tFoam,m/41.+.3).b*.4;
   float lace=mix(texture(tFoam,m/8.).r,texture(tFoam,m/15.+.2).r,smoothstep(6.,14.,vP.z)), lace2=mix(texture(tFoam,m/2.9+.37).r,texture(tFoam,m/5.3+.37).r,smoothstep(6.,14.,vP.z)), bub=texture(tFoam,fm/1.15).g;
   float frontField=smoothstep(7.,24.,vP.z)*(1.-smoothstep(90.,260.,vP.z)); float backField=smoothstep(-6.,-14.,vP.z)*(1.-smoothstep(-70.,-30.,-abs(vP.z)))*smoothstep(0.,40.,s);
-  float cov=.012+.34*frontField*smoothstep(.36,.72,patchy)+.55*backField*exp(-max(s-20.,0.)*.012)+.11*smoothstep(-4.5,1.,-abs(vP.z-3.2))*smoothstep(.48,.85,patchy);
+  float cov=.012+.34*mix(1.,.74,smoothstep(14.,34.,vP.z))*frontField*smoothstep(.36,.72,patchy)+.55*backField*exp(-max(s-20.,0.)*.012)+.11*smoothstep(-4.5,1.,-abs(vP.z-3.2))*smoothstep(.48,.85,patchy);
   cov+=.75*smoothstep(9.8,12.,s)*(1.-bore*.5)*smoothstep(${M.LAND+34}.,${M.LAND+4}.,vU)*step(${M.LAND}.,vU);
   float L=max(lace,lace2*.94-.02);
   L+=(bub-.5)*.10; float fSurf=smoothstep(1.-cov-.10,1.-cov+.16,L); fSurf*=fSurf*(3.-2.*fSurf)*.35+.65; fSurf*=smoothstep(.0,.05,cov);

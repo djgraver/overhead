@@ -11,9 +11,10 @@ export const PACE = .86;
 
 export class Player {
   constructor(sea) { this.sea = sea; this.P = V(); this.N = V(); this.dir = V(); this.ex = V(); this.eu = V(); this.vel = V(); this.q = new THREE.Quaternion(); this.trail = []; this.events = []; this.stance = -1; this.reset(); }
-  reset() {
-    Object.assign(this, { mode: 'paddle', t: 0, x: this.sea.xb + 4.5, u: IC + 12, th: -.5, om: 0, v: 6.2, roll: 0, s: 0, h: 1, barrel: 0, barrelT: 0, depth: 0, lipT: 0, spin: 0, yaw: 0, set: 0, room: 1, gap: 9, airT: 0, fallT: 0, foamT: 0, stall: 0, popped: 0, sw: null, back: 0, wet: 0, open: 1, sunVis: 1, why: '', runT: 0 });
-    this.trail.length = 0; this.sep = null; this.solve(); this.orient(1);
+  // A wave starts in the water in front of it: prone, well down the line from where it is breaking. late: already being lifted
+  reset(late) {
+    const xs = this.sea.xb + (late ? 15 : 41); Object.assign(this, { mode: 'paddle', t: 0, x: xs + wob(xs), u: IT + 90, z0: late ? 4.6 : 16.5, lift: 0, th: -1.5, om: 0, v: 1.5, roll: 0, s: 0, h: 1, barrel: 0, barrelT: 0, depth: 0, lipT: 0, spin: 0, yaw: 0, set: 0, room: 1, gap: 9, airT: 0, fallT: 0, foamT: 0, stall: 0, popped: 0, sw: null, back: 0, wet: 0, open: 1, sunVis: 1, why: '', runT: 0 });
+    this.trail.length = 0; this.sep = null; this.u = this.frontAt(this.z0); this.solve(); this.orient(1);
   }
   solve() {
     const x = this.x, u = this.u, xb = this.sea.xb, P = this.P; surf(x, u, xb, a); P.set(a.x, a.y, a.z); this.s = a.s; this.row = a.row; this.label = a.label;
@@ -22,12 +23,14 @@ export class Player {
     surf(x, IT, xb, b); surf(x, IC, xb, c); this.yT = b.y; this.yC = c.y; this.zT = b.z; this.h = clamp((P.y - b.y) / (c.y - b.y), 0, 1.2); surf(x, TIP, xb, d); this.tipY = d.y; this.tipZ = d.z;
     const k = (clamp(this.row, 0, NR - 1) | 0) * NU + clamp(u, 0, NU - 1 | 0); const kk = (k | 0) * 4; this.lo = half(h2[kk]); this.hi = half(h2[kk + 1]);
   }
+  // the point of the unbroken face, or the flat in front of it, that lies z ahead of the crest line
+  frontAt(z) { let lo = TIP - 34, hi = NU - 4; for (let i = 0; i < 18; i++) { const m = (lo + hi) / 2; surf(this.x, m, this.sea.xb, a); if (a.z < z) lo = m; else hi = m; } return (lo + hi) / 2; }
   say(name, pts, big) { this.events.push({ name, pts, big, t: this.t }); }
   step(dt, inp, sunA = 1) {
     dt *= PACE; this.t += dt; const S = this.sea;
-    if (this.mode === 'paddle') { // carried by the swell just ahead of the peak
-      this.v = mix(5.2, 7.4, ss(0, 1.5, this.t)); this.x += this.v * dt; const tgt = IC + 16 + 14 * ss(.5, 1.7, this.t); this.u += (tgt - this.u) * dt * 3; this.th = -.35 - .35 * ss(.8, 1.7, this.t); this.om = 0; this.solve(); this.orient(dt);
-      if ((inp.go && this.t > .55) || this.t > 1.9) { this.mode = 'ride'; this.popped = 0; this.t = 0; this.v = 7.8; this.th = -.85; this.say('up'); } return; }
+    if (this.mode === 'paddle') { // stroking for shore while the wave comes in from behind, lifts the board and starts to carry it
+      const up = this.P.z < this.zT ? this.h : 0; this.lift = Math.max(this.lift, ss(.10, .58, up)); const L = this.lift, kick = 1.9 + .7 * ss(6, 3, this.z0); this.v = mix(kick, 6.2, L * L); this.z0 -= (C - kick) * (1 - .96 * L) * dt; this.x += mix(.25, 5.0, L * L) * dt; this.th = mix(-1.5, -.72, L); this.om = 0; this.u = this.frontAt(this.z0); this.solve(); this.orient(dt); this.vel.copy(this.dir).multiplyScalar(this.v);
+      if ((inp.go && up > .40) || up > .46 || this.s > -6) { this.mode = 'ride'; this.popped = 0; this.t = 0; this.v = 5.6; this.say('up'); } return; }
     if (this.mode === 'ride') return this.ride(dt, inp);
     if (this.mode === 'air') return this.air(dt, inp);
     if (this.mode === 'wipe') { this.fallT += dt; const k = this.sep; this.vel.y -= G * dt * .9 / PACE; this.vel.multiplyScalar(1 - .5 * dt); this.P.addScaledVector(this.vel, dt); const y = this.topAt(this.P.x, this.P.z).y; if (this.P.y < y - .25) { this.P.y += (y - .25 - this.P.y) * Math.min(1, dt * 7); this.vel.y *= 1 - 4 * dt; this.vel.x *= 1 - 1.5 * dt; } this.q.multiply(k.dq.setFromEuler(k.e.set(k.w[0] * dt, k.w[1] * dt, k.w[2] * dt))); k.boardV.y -= G * dt; k.boardPos.addScaledVector(k.boardV, dt); const yb = this.topAt(k.boardPos.x, k.boardPos.z).y; if (k.boardPos.y < yb + .02) { k.boardPos.y = yb + .02; k.boardV.multiplyScalar(1 - 3 * dt); k.w2 *= 1 - 2 * dt; } k.boardQ.multiply(k.dq.setFromEuler(k.e.set(k.w2 * dt, 0, k.w2 * 1.4 * dt))); }
@@ -35,7 +38,7 @@ export class Player {
   }
   ride(dt, inp) {
     const S = this.sea; this.popped += dt; this.runT += dt; let sx = inp.x, sy = inp.y; const mag = Math.min(1, Math.hypot(sx, sy));
-    const ey = this.eu.y, s = this.s; const early = this.popped < .55; if (early) { sx = .6; sy = -.5; }
+    const ey = this.eu.y, s = this.s; const early = this.popped < .55; if (early) { sx = .8; sy = -.3; }
     // where the rider wants to point
     let td; const slopeHold = .10 + .16 * ss(.62, .2, this.h) - .22 * ss(.55, .85, this.h);
     if (mag > .18 || early) { td = sx > -.3 ? Math.atan2(sy, .42 + Math.max(sx, -.05) * 1.1) : Math.atan2(sy * 1.15, sx); } else td = slopeHold;
@@ -55,13 +58,13 @@ export class Player {
     if (this.N.y < .06 && this.u < INN + 12) { this.u += (6 + 40 * (.06 - this.N.y)) * dt / Math.max(this.mu, .02) * .05; this.u = Math.min(this.u, INN + 14); this.solve(); this.lipT = Math.max(this.lipT, .12); }
     this.vel.copy(this.ex).multiplyScalar(this.v * Math.cos(this.th)).addScaledVector(this.eu, this.v * Math.sin(this.th));
     this.orient(dt); this.judge(dt); this.dangers(dt);
-    this.trailT = (this.trailT || 0) + dt; if (this.trailT > .0225) { this.trailT = 0; this.trail.push({ x: this.x - .5 * Math.cos(this.th), b: this.label + C * (S.ts ?? S.t), w: .11 + .08 * Math.min(2, Math.abs(this.om)), t: S.ts ?? S.t, a: .55 + .3 * Math.min(1, Math.abs(this.om)), dx: -Math.sin(this.th), db: 1 }); if (this.trail.length > 130) this.trail.shift(); }
+    this.trailT = (this.trailT || 0) + dt; if (this.trailT > .0225) { this.trailT = 0; this.trail.push({ x: this.x - .5 * S.k * Math.cos(this.th), b: this.label + C * (S.ts ?? S.t), w: (.11 + .08 * Math.min(2, Math.abs(this.om))) * S.k, t: S.ts ?? S.t, a: .55 + .3 * Math.min(1, Math.abs(this.om)), dx: -Math.sin(this.th), db: 1 }); if (this.trail.length > 130) this.trail.shift(); }
   }
   dangers(dt) {
-    const s = this.s, dz = this.tipZ - this.P.z, under = dz > .15 && this.u > INN - 30 && s > 2.2 && this.tipY > this.yT + .15 || (dz > .15 && s > 9 && s < 13.6); const was = this.barrel;
+    const S = this.sea, s = this.s, dz = this.tipZ - this.P.z, under = dz > .15 && this.u > INN - 30 && s > 2.2 && this.tipY > this.yT + .15 || (dz > .15 && s > 9 && s < 13.6); const was = this.barrel;
     this.barrel += ((under && s > 3.0 ? 1 : 0) - this.barrel) * Math.min(1, dt * 7); const inside = under && s > 3.4;
     if (inside) { this.barrelT += dt; this.depth = Math.max(this.depth, s - 3); } else if (this.barrelT > 0) { this.outT = (this.outT || 0) + dt; if (this.outT > .35) { const T = this.barrelT; if (T > .65) this.say(T > 3 ? 'Deep barrel' : T > 1.3 ? 'Barrel' : 'Head dip', T > .8 ? 1.4 + 2.0 * T + this.depth * .12 * T : .45, T > 1.3); this.barrelT = 0; this.depth = 0; this.outT = 0; } } if (inside) this.outT = 0;
-    if (this.popped < 1.2) return; const headY = this.P.y + (this.stall > .4 || this.barrel > .5 ? .95 : 1.35);
+    if (this.popped < 1.2) return; const tall = Math.min(S.k, 1.2), headY = this.P.y + (this.stall > .4 || this.barrel > .5 ? .95 : 1.35) * tall;
     if (s > 4.5 && s < 13 && dz < .10 && dz > -.55 && this.tipY < headY && this.tipY > this.P.y - .3) return this.wipe('The lip landed on you');
     this.foamT = s > 12.9 ? this.foamT + dt : Math.max(0, this.foamT - dt * 2); if (this.foamT > .30 || s > 15.5) return this.wipe(this.barrelT > .4 ? 'The foam ball got you' : 'Caught by the whitewater');
     if (s < -46) return this.finish('Outran the wave');
@@ -94,8 +97,8 @@ export class Player {
     if (this.P.y < -4) this.wipe('Lost the landing');
   }
   orient(dt) { // board follows the surface and leans into its turns
-    const d3 = this.dir.copy(this.ex).multiplyScalar(Math.cos(this.th)).addScaledVector(this.eu, Math.sin(this.th)); const want = this.mode === 'paddle' ? 0 : clamp(Math.atan(this.v * this.om * PACE * PACE / G) * .74, -.95, .95); this.roll += (want - this.roll) * Math.min(1, dt * 10); const up = V().copy(this.N); if (this.mode === 'ride' || this.mode === 'exit') { this.set += (.62 * this.room * ss(.12, .75, 1 - this.N.y) * (1 - .75 * ss(.35, 1.6, Math.abs(this.om))) * Math.abs(Math.cos(this.th)) - this.set) * Math.min(1, dt * 9); this.room = clamp(this.room + clamp((this.gap = this.mode === 'ride' ? this.headroom() : 9) - .36, -.3, .12) * 22 * dt, -.7, 1); up.y += this.set; up.normalize(); } const f = V().copy(d3); const l = V().crossVectors(up, f).normalize(); up.addScaledVector(l, Math.tan(this.roll * .85)).normalize(); if (up.y < .12) { const y = .12 - .28 * (1 - Math.exp((up.y - .12) / .28)), h = Math.hypot(up.x, up.z) || 1, k = Math.sqrt(1 - y * y) / h; up.set(up.x * k, y, up.z * k); } /* laid right over at the lip, but never upside down */ f.addScaledVector(this.N, .05).normalize(); l.crossVectors(up, f).normalize(); up.crossVectors(f, l); const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(l, up, f)); this.q.slerp(q, dt >= 1 ? 1 : Math.min(1, dt * 16)); this.up = up; }
-  wipe(why) { if (this.mode === 'wipe' || this.mode === 'exit') return; this.why = why; this.mode = 'wipe'; this.fallT = 0; const r = () => Math.random() - .5; this.vel.multiplyScalar(.7); this.vel.y = Math.max(this.vel.y * .3, 0) + 1.6; this.vel.z += .8; this.sep = { boardPos: this.P.clone().addScaledVector(this.N, .06), boardQ: this.q.clone(), boardV: V().set(this.vel.x * .6, 3.6, 1.6 + r()), w: [3.2 + r() * 2, r() * 3, 2.5 + r() * 3], w2: 5 + r() * 3, dq: new THREE.Quaternion(), e: new THREE.Euler() }; if (this.barrelT > .8) this.say('Barrel, not made', .4 + this.barrelT * .35); this.barrelT = 0; this.say('wipe'); }
+    const d3 = this.dir.copy(this.ex).multiplyScalar(Math.cos(this.th)).addScaledVector(this.eu, Math.sin(this.th)); const want = this.mode === 'paddle' ? 0 : clamp(Math.atan(this.v * this.om * PACE * PACE / G) * .74, -.95, .95); this.roll += (want - this.roll) * Math.min(1, dt * 10); const up = V().copy(this.N); if (this.mode === 'ride' || this.mode === 'exit') { this.set += (.62 * this.room * ss(.12, .75, 1 - this.N.y) * (1 - .75 * ss(.35, 1.6, Math.abs(this.om))) * Math.abs(Math.cos(this.th)) - this.set) * Math.min(1, dt * 9); this.room = clamp(this.room + clamp((this.gap = this.mode === 'ride' ? this.headroom() / this.sea.k : 9) - .36, -.3, .12) * 22 * dt, -.7, 1); up.y += this.set; up.normalize(); } const f = V().copy(d3); const l = V().crossVectors(up, f).normalize(); up.addScaledVector(l, Math.tan(this.roll * .85)).normalize(); if (up.y < .12) { const y = .12 - .28 * (1 - Math.exp((up.y - .12) / .28)), h = Math.hypot(up.x, up.z) || 1, k = Math.sqrt(1 - y * y) / h; up.set(up.x * k, y, up.z * k); } /* laid right over at the lip, but never upside down */ f.addScaledVector(this.N, .05).normalize(); l.crossVectors(up, f).normalize(); up.crossVectors(f, l); const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(l, up, f)); this.q.slerp(q, dt >= 1 ? 1 : Math.min(1, dt * 16)); this.up = up; }
+  wipe(why) { if (this.mode === 'wipe' || this.mode === 'exit') return; this.why = why; this.mode = 'wipe'; this.fallT = 0; const r = () => Math.random() - .5; this.vel.multiplyScalar(.7); this.vel.y = Math.max(this.vel.y * .3, 0) + 1.6; this.vel.z += .8; this.sep = { boardPos: this.P.clone().addScaledVector(this.N, .06 * this.sea.k), boardQ: this.q.clone(), boardV: V().set(this.vel.x * .6, 3.6, 1.6 + r()), w: [3.2 + r() * 2, r() * 3, 2.5 + r() * 3], w2: 5 + r() * 3, dq: new THREE.Quaternion(), e: new THREE.Euler() }; if (this.barrelT > .8) this.say('Barrel, not made', .4 + this.barrelT * .35); this.barrelT = 0; this.say('wipe'); }
   finish(why) { if (this.mode === 'wipe' || this.mode === 'exit') return; if (this.barrelT > .45) this.say('Barrel', 1.4 + 2 * this.barrelT, true); this.why = why; this.mode = 'exit'; this.fallT = 0; this.barrelT = 0; this.barrel = 0; }
 }
 
