@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Overhead</title>
+<meta name="claude:search" content="A realistic 3D surfing game. You ride a peeling, barrelling ocean wave, carve turns, launch airs and get tubed, and judges score three waves out of ten. Photographic water, foam and spray in three kinds of light. Plays with touch, keyboard or gamepad. Also: surf simulator, wave riding game, barrel riding.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..800&display=swap">
+<style>
+:root{--ink:#fff;--deep:#06272b;--foam:#f3f8f7;--sun:#ff6a1f}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html,body{height:100%}body{margin:0;background:#5d8f94;color:var(--ink);font:500 16px/1.4 Archivo,"Helvetica Neue",Arial,sans-serif;overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+#view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+button{font:inherit;color:inherit;background:none;border:0;padding:0 18px;min-height:46px;border-radius:4px;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.go{background:var(--sun);color:#1b0b02;font-weight:750;font-size:20px;min-height:58px;padding:0 34px;font-stretch:108%}.go:hover{background:#ff7f3d}
+.pane{position:fixed;inset:0;display:flex;flex-direction:column;padding:max(24px,env(safe-area-inset-top)) max(28px,env(safe-area-inset-right)) max(26px,env(safe-area-inset-bottom)) max(28px,env(safe-area-inset-left));pointer-events:none}.pane>*{pointer-events:auto}
+#title{justify-content:flex-end;gap:18px;background:linear-gradient(0deg,rgba(3,28,32,.72),rgba(3,28,32,0) 58%)}
+h1{margin:0 0 -4px -.04em;font-size:clamp(58px,10.5vw,138px);line-height:.86;font-weight:800;font-stretch:125%;letter-spacing:-.045em}
+#title p{margin:0;max-width:34ch;font-size:18px;text-shadow:0 1px 10px rgba(0,30,35,.5)}
+.row{display:flex;flex-wrap:wrap;gap:12px 26px;align-items:center}
+.seg{display:flex;border-bottom:2px solid rgba(255,255,255,.35)}.seg button{padding:0 14px;min-height:44px;opacity:.72;border-radius:0;margin-bottom:-2px;border-bottom:3px solid transparent}.seg button:first-child{padding-left:0}.seg button[aria-pressed=true]{opacity:1;font-weight:700;border-color:var(--sun)}
+#hud{justify-content:space-between;padding-top:max(16px,env(safe-area-inset-top))}
+#hud .top{display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none}#hud .top button{pointer-events:auto}
+#sc{font-size:clamp(46px,8vw,74px);line-height:.9;font-weight:800;font-stretch:112%;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.sub{font-size:15px;text-shadow:0 1px 6px rgba(0,30,35,.55)}#sc{text-shadow:0 2px 18px rgba(0,30,35,.35)}
+.ctl{display:flex;gap:4px;margin-right:-12px}.ctl button{white-space:nowrap;padding:0 12px;text-shadow:0 1px 6px rgba(0,30,35,.6);font-size:15px}
+#call{position:fixed;left:0;right:0;top:19%;text-align:center;font-weight:800;font-stretch:118%;font-size:clamp(24px,4.6vw,44px);letter-spacing:-.02em;opacity:0;pointer-events:none;text-shadow:0 2px 20px rgba(0,30,35,.5)}#call.big{font-size:clamp(34px,7.4vw,80px)}#call.on{animation:pop 1.5s both}@keyframes pop{0%{opacity:0;transform:translateY(14px)}12%{opacity:1;transform:none}70%{opacity:1}100%{opacity:0}}
+#tube{position:fixed;left:0;right:0;bottom:max(24px,env(safe-area-inset-bottom));text-align:center;font-weight:700;font-size:20px;opacity:0;transition:opacity .25s;pointer-events:none;font-variant-numeric:tabular-nums;text-shadow:0 1px 10px rgba(0,30,35,.7)}
+#pad{position:fixed;inset:70px 0 0 0;touch-action:none}#stall{position:fixed;right:max(22px,env(safe-area-inset-right));bottom:max(30px,env(safe-area-inset-bottom));width:104px;height:104px;border-radius:50%;background:rgba(255,255,255,.16);border:2px solid rgba(255,255,255,.7);font-weight:700;touch-action:none;padding:0;line-height:1.15}#stall:active{background:rgba(255,255,255,.4)}
+#nub{position:fixed;width:108px;height:108px;margin:-54px;border-radius:50%;border:2px solid rgba(255,255,255,.55);opacity:0;pointer-events:none;transition:opacity .2s}#nub i{position:absolute;inset:32px;border-radius:50%;background:rgba(255,255,255,.75)}
+@media(hover:hover) and (pointer:fine){#stall{display:none}}
+#how{background:rgba(4,34,38,.66);justify-content:center;align-items:center;gap:26px}#how h2{margin:0;font-size:clamp(34px,6vw,60px);line-height:1;font-weight:800;font-stretch:118%;letter-spacing:-.03em}#how dl,#how h2,#how .row{width:min(560px,100%)}
+dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:8px 18px}dt{font-weight:750}dd{margin:0}
+#score,#pause{background:rgba(4,34,38,.62);justify-content:center;align-items:center;gap:18px;text-align:center}#score{justify-content:center}
+#rs{font-size:clamp(96px,24vw,230px);line-height:.84;font-weight:800;font-stretch:120%;letter-spacing:-.05em;font-variant-numeric:tabular-nums}
+#why{font-size:20px}#moves{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 20px;justify-content:center;max-width:640px}
+#heat{display:flex;gap:10px}#heat div{min-width:84px;padding:9px 12px;font-weight:750;font-size:20px;border-bottom:3px solid rgba(255,255,255,.35);font-variant-numeric:tabular-nums}#heat .hit{border-color:var(--sun)}#heat .todo{opacity:.5}
+#err{position:fixed;inset:auto 20px 20px;background:var(--deep);padding:16px 20px;border-radius:6px;z-index:9}
+#load{position:fixed;inset:0;display:grid;place-items:center;font-weight:700;font-size:20px}
+@media(max-width:600px){#title{gap:16px}.row{gap:10px 20px}.seg button{padding:0 10px;font-size:15px}.ctl button{padding:0 8px;font-size:14px}}
+@media(max-height:480px){h1{font-size:64px}#title{gap:10px}#rs{font-size:96px}#score{gap:9px}#title p{font-size:15px}}
+@media(prefers-reduced-motion:reduce){#call.on{animation:none;opacity:1}}
+</style>
+</head>
+<body data-state="load">
+<canvas id="view" aria-label="Surfing game view"></canvas>
+<div id="load" data-in="load">Waiting for a set…</div>
+<section class="pane" id="title" data-in="attract" hidden>
+  <h1>Overhead</h1>
+  <p id="best">Three waves. Your best two count.</p>
+  <div class="row">
+    <div class="seg" role="group" aria-label="Conditions"><button data-sky="morning">Clean morning</button><button data-sky="overcast">Grey offshore</button><button data-sky="evening">Golden hour</button></div>
+    <div class="seg" role="group" aria-label="Stance"><button data-stance="-1">Goofy</button><button data-stance="1">Regular</button></div>
+  </div>
+  <div class="row"><button class="go" id="playb">Paddle out</button><button id="helpb">How to ride</button></div>
+</section>
+<section class="pane" id="hud" data-in="ride" hidden>
+  <div class="top"><div><div id="sc">0.0</div><div class="sub"><div id="wn">Wave 1 of 3</div><div id="sp">0 km/h</div></div></div>
+  <div class="ctl"><button id="camb" title="Change camera (C)"><span id="camn">Shoreline</span></button><button id="muteb" aria-pressed="false" title="Sound (M)"><span id="mutel">Sound on</span></button><button id="pauseb" title="Pause (P)">Pause</button></div></div>
+</section>
+<div id="pad" data-in="ride" hidden></div><div id="nub"><i></i></div>
+<button id="stall" data-in="ride" hidden>Hold<br>to stall</button>
+<div id="call" data-in="ride" aria-live="polite" hidden></div><div id="tube" data-in="ride" hidden></div>
+<section class="pane" id="how" data-in="how" hidden>
+  <h2>How to ride</h2>
+  <dl><dt>Steer</dt><dd data-touch="Drag anywhere. Up climbs the face, down drops, right runs down the line.">Arrow keys. Up climbs the face, down drops, right runs down the line.</dd><dt>Cut back</dt><dd>Steer left, toward the foam.</dd><dt>Get barrelled</dt><dd data-touch="Hold Stall and let the lip throw over you. Let go and steer right to come out.">Hold Space to stall and let the lip throw over you. Let go and steer right to come out.</dd><dt>Fly</dt><dd>Drop, turn hard, then hit the lip going straight up. Steer in the air to spin.</dd></dl>
+  <div class="row"><button class="go" id="howb">Catch a wave</button></div>
+</section>
+<section class="pane" id="pause" hidden><div style="font-size:44px;font-weight:800;font-stretch:115%">Paused</div><div class="row"><button class="go" id="resb">Keep surfing</button><button id="quitb">End heat</button></div></section>
+<section class="pane" id="score" data-in="score" hidden>
+  <div id="why"></div><div id="rs">0.00</div><ul id="moves"></ul><div id="heat"></div><div id="tot"></div>
+  <div class="row" style="justify-content:center"><button class="go" id="nextb">Next wave</button><button id="homeb">Back to the beach</button></div>
+</section>
+<div id="err" hidden role="alert"></div>
+<script type="module" src="main.js"></script>
+</body>
+</html>
