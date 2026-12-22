@@ -66,6 +66,11 @@ void main(){
   gL=max(log2(dist*.42),1.); float bl=.6; if(bore>.005) bl=hF(vec2(vP.x,vArc.x));
   float fBore=bore*smoothstep(1.-fl*1.12,1.22-fl*1.12,.30*bub+.70*mix(streak,bl,.5));
   fLip=max(fLip,tipE*(.75+.25*bub)); fBore=max(fBore,bore*smoothstep(.35,.9,fl)*(.72+.2*bl)); float foam=max(max(fSurf*.94,fLip),fBore);
+  // the board sits in the water: it shades the skin of it along both rails, and white water peels off from the front foot back
+  float seat=0.; { vec3 bd=vP-uBody.xyz; float bk=uBody.w/1.25; if(dot(bd,bd)<9.*bk*bk){ vec3 e=uCapB[9].xyz-uCap[9].xyz, d=vP-uCap[9].xyz; float t=dot(d,e)/dot(e,e), r=length(d-e*t)/bk, w=.215*smoothstep(-.14,.34,t)*(1.-.32*smoothstep(.70,1.05,t)); seat=smoothstep(w+.17,w-.04,r)*smoothstep(-.16,.0,t)*smoothstep(1.16,1.0,t);
+    // the wave draws the wake up the face as it leaves the tail
+    vec3 side2=normalize(cross(e,Ng)); float rise=dot(side2,normalize(vec3(0.,Ng.z,-Ng.y))), past=max(t-.62,0.), y=dot(d-e*t,side2)/bk-past*.95*rise, x=t*1.6, lee=.5+.5*rise*sign(y); vec2 fl2=vec2(x*.55-uTime*3.1,y*2.3);
+    float open2=mix(.05+.10*max(t-.42,0.),.035+.17*max(t-.42,0.),lee), wl=(abs(y)-w*smoothstep(1.35,.92,t))/open2, nz=texture(tFoam,fl2).r*.55+texture(tFoam,fl2*2.3+.4).r*.45; float peel=smoothstep(.95,.25,wl+(1.-nz)*1.1-.35)*smoothstep(.30,.62,t)*smoothstep(1.75,1.05,t)*uCapB[9].w; foam=max(foam,peel*(.62+.4*nz)); } }
   // milky, bubble-filled water around and under the foam
   float aer=clamp(textureLod(tFoam,m/8.,4.).r*max(cov-.07,0.)*3.2+.55*fl*(1.-bore)+.8*bore*fl,0.,1.);
 
@@ -100,8 +105,8 @@ void main(){
   float lod=clamp(2.2+log2(1.+dist*.035),2.,6.); vec3 refl=skyAt(normalize(vec3(R.x,abs(R.y)+.015,R.z)),lod);
   vec3 under=(uScat*1.25+uDeep)*(uAmb*.75+uSunCol*uSunI*.18)*(.55+.45*open)+vec3(.35,.42,.42)*uAmb*.25*tube;   // the wave mirrored in itself
   refl=mix(under,refl,vis);
-  float body2=dot(vP-uBody.xyz,vP-uBody.xyz); if(body2<200.){ float rc=capOcc(vP+Ng*.02,normalize(mix(R,reflect(-V,Ng),.45)),.03); rc*=mix(.35,1.,smoothstep(-.25,.15,Ng.y))*smoothstep(13.,4.,vP.z-uBody.z+2.); refl*=1.-.75*rc; col*=1.-.40*rc*smoothstep(.0,.35,1.-nv*.8); }
-  col=mix(col,refl,fres);
+  float body2=dot(vP-uBody.xyz,vP-uBody.xyz); if(body2<200.){ float rc=capOcc(vP+Ng*.02,normalize(mix(R,reflect(-V,Ng),.45)),.03); rc*=mix(.35,1.,smoothstep(-.25,.15,Ng.y))*smoothstep(13.,4.,vP.z-uBody.z+2.)*mix(.22,1.,smoothstep(2.6,1.3,sqrt(body2)*1.25/uBody.w)); /* rippled water keeps the mirror image close to the board */ refl*=1.-.75*rc; col*=1.-.40*rc*smoothstep(.0,.35,1.-nv*.8); }
+  col=mix(col,refl,fres*(1.-.8*seat)); col*=1.-.62*seat;
   // sun glitter
   vec3 H=normalize(L0+V); float rough=mix(.055,.16,smoothstep(8.,160.,dist)); float a2=rough*rough; a2*=a2; a2=max(a2,1.2e-4); float nh=max(dot(N,H),0.); float dd=nh*nh*(a2-1.)+1.; float spec=a2/(3.14159*dd*dd)*(.02+.98*pow(1.-max(dot(H,V),0.),5.))/(4.*max(max(dot(N,L0),nv),.08))*nl;
   col+=uSunCol*uSunI*min(spec,14.)*sunVis*(1.-foam);

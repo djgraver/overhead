@@ -52,23 +52,41 @@ export function makeRider(shared) {
         o=vec4(light(c,N,vP,mix(.28,.17,suit),ao),1.); }` }));
   body.frustumCulled = false;
 
-  // ---- board: outline, rocker and foil of a 5'11 shortboard ----
-  const bg = new THREE.BufferGeometry(), bp = [], bc = [], bi = []; const NLb = 48, NR = 20, LEN = 1.80;
-  const half = t => { const n = Math.pow(Math.max(0, 1 - Math.pow(Math.max(0, (t - .47) / .53), 2.15)), .62), k = 1 - .30 * Math.pow(Math.max(0, (.47 - t) / .47), 2.2); let w = .245 * (t > .47 ? n : k); if (t < .035) w *= .80 + .20 * Math.sqrt(t / .035); return Math.max(w, .002); };
-  const rock = t => .115 * Math.pow(Math.max(0, (t - .42) / .58), 2.5) + .050 * Math.pow(Math.max(0, (.36 - t) / .36), 2.0), thick = t => .030 * Math.pow(Math.sin(Math.PI * Math.min(1, Math.max(0, .055 + t * .90))), .55);
-  for (let i = 0; i <= NLb; i++) { const t = i / NLb, w = half(t), h = thick(t); for (let j = 0; j <= NR; j++) { const a = j / NR * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a), sx = Math.sign(ca) * Math.pow(Math.abs(ca), .55), sy = Math.sign(sa) * Math.pow(Math.abs(sa), .8); bp.push(sx * w, rock(t) + sy * h * (sa > 0 ? .8 : 1.0) - .024, (t - .47) * LEN); bc.push(t, sx, sa > 0 ? 1 : 0); } }
+  // ---- board: a 5'11 x 18 3/4 x 2 3/8 thruster with a squash tail, from the measurements a shaper would write down.
+  // Every table runs from the tail to the nose: inches from the tail, then inches.
+  const curve = tb => { const n = tb.length, d = tb.slice(1).map((p, i) => (p[1] - tb[i][1]) / (p[0] - tb[i][0])), g = tb.map((_, i) => !i ? d[0] : i === n - 1 ? d[n - 2] : d[i - 1] * d[i] <= 0 ? 0 : 2 * d[i - 1] * d[i] / (d[i - 1] + d[i])); return x => { let i = 0; while (i < n - 2 && x > tb[i + 1][0]) i++; const h = tb[i + 1][0] - tb[i][0], t = Math.min(1, Math.max(0, (x - tb[i][0]) / h)), u = 1 - t; return tb[i][1] * u * u * (1 + 2 * t) + tb[i + 1][1] * t * t * (3 - 2 * t) + h * (g[i] * t * u * u - g[i + 1] * t * t * u); }; };
+  const IN = .0254, LENi = 71, LEN = LENi * IN, Z0 = -.846; // Z0: where the tail sits behind the rider's middle
+  const plan = curve([[0, 2.75], [1, 3.72], [3, 4.88], [6, 5.98], [12, 7.35], [18, 8.28], [24, 8.92], [30, 9.28], [37, 9.40], [43, 9.22], [48, 8.72], [53, 7.80], [59, 5.98], [63, 4.36], [66, 2.98], [68.5, 1.72], [70, .86], [71, .10]]);
+  const rocker = curve([[0, 2.35], [6, 1.42], [12, .80], [20, .30], [32, 0], [41, .12], [48, .55], [54, 1.22], [60, 2.28], [66, 3.75], [71, 5.20]]), foil = curve([[0, .62], [3, 1.02], [8, 1.42], [14, 1.80], [24, 2.24], [35, 2.38], [46, 2.18], [54, 1.72], [60, 1.24], [66, .74], [71, .26]]);
+  const bottomY = x => (rocker(x) - 2.38) * IN; // the deck under the rider's middle is height 0
+  const bg = new THREE.BufferGeometry(), bp = [], bc = [], bi = [], NR = 32, stations = [0, .12, .35, .7, 1.2, 1.9, 2.8, 4]; for (let x = 5.5; x < 66; x += 1.75) stations.push(x); stations.push(66.6, 67.8, 68.8, 69.6, 70.2, 70.65, 71);
+  const NLb = stations.length - 1; for (const x of stations) { const corner = x < 1.2 ? .80 + .20 * Math.sqrt(1 - Math.pow(1 - x / 1.2, 2)) : 1, w = plan(x) * IN * corner, T = foil(x) * IN * (x < .7 ? .55 + .45 * Math.sqrt(1 - Math.pow(1 - x / .7, 2)) : 1), y0 = bottomY(x);
+    for (let j = 0; j <= NR; j++) { const a = j / NR * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), deck = s >= 0; // domed deck, rails low and tucked under, a flat bottom with a little concave
+      const fx = Math.sign(c) * Math.pow(Math.abs(c), deck ? .74 : .5), fy = deck ? .38 + .62 * Math.pow(s, 1.05) : .38 - .38 * Math.pow(-s, .5), hollow = deck ? 0 : .11 * IN * Math.max(0, 1 - fx * fx * 1.6) * Math.min(1, Math.max(0, (52 - x) / 14)) * Math.min(1, x / 10);
+      const kick = deck ? .019 * Math.min(1, Math.max(0, (4.4 - x) / 2.6)) * Math.min(1, x / .7) * Math.pow(Math.max(0, 1 - Math.pow(Math.abs(fx), 3.5)), .7) : 0; bp.push(fx * w, y0 + fy * T + hollow + kick, Z0 + x * IN); bc.push(x / LENi, fx, deck ? 1 : 0); } }
   for (let i = 0; i < NLb; i++) for (let j = 0; j < NR; j++) { const a = i * (NR + 1) + j, b = a + 1, c = a + NR + 1, d = c + 1; bi.push(a, c, b, b, c, d); }
-  const fin = (x, z, s, cant) => { const k = bp.length / 3, y = -.040; for (const sd of [-1, 1]) for (const [fz, fy] of [[0, 0], [.105, 0], [.03, -.112], [-.035, -.120], [-.022, -.05]]) { bp.push(x + cant * -fy * .25 + sd * .003 * (1 + fy * 6), y + fy * s, z + fz * s); bc.push(2, 0, 0); } for (const o of [0, 5]) { const f = o ? [0, 1, 2, 0, 2, 4, 4, 2, 3] : [0, 2, 1, 0, 4, 2, 4, 3, 2]; f.forEach(v => bi.push(k + o + v)); } };
-  fin(.135, -.56, 1, .3); fin(-.135, -.56, 1, -.3); fin(0, -.70, .95, 0);
+  for (const i of [0, NLb]) { const k = bp.length / 3, o = i * (NR + 1), x = stations[i]; bp.push(0, bottomY(x) + foil(x) * IN * .4, Z0 + x * IN); bc.push(x / LENi, 0, 0); for (let j = 0; j < NR; j++) i ? bi.push(o + j, k, o + j + 1) : bi.push(o + j, o + j + 1, k); } // close the ends
+  // fins: raked back, thick in front, toed in and leaning out. x: from the stringer, back: inches from the tail to the rear edge
+  const fin = (x, back, size, cant, toe) => { const N = 9, base = .111 * size, deep = .1155 * size, k = bp.length / 3; for (const sd of [-1, 1]) for (let i = 0; i <= N; i++) { const h = i / N, lead = (.111 - .070 * h - .070 * h * h * h) * size, rear = (-.010 * h - .028 * h * h) * size, mid = rear + (lead - rear) * .62, y = -deep * h; for (const [z, th] of [[lead, 0], [mid, .0032 * (1 - .8 * h)], [rear, 0]]) { const zz = z + back * IN, xi = zz / IN; bp.push(x + cant * deep * h + sd * th - toe * (z - base * .5), bottomY(Math.max(0, xi)) * (1 - h) + (bottomY(back + 2) + y) * h + .002 * (1 - h), Z0 + zz); bc.push(2, h, 0); } }
+    for (const o of [0, 1]) for (let i = 0; i < N; i++) for (const q of [0, 1]) { const a = k + (o * (N + 1) + i) * 3 + q, b = a + 1, c = a + 3, d = c + 1; o ? bi.push(a, c, b, b, c, d) : bi.push(a, b, c, b, d, c); } };
+  fin(.150, 11, 1, .10, .055); fin(-.150, 11, 1, -.10, -.055); fin(0, 3.4, .97, 0, 0);
   bg.setAttribute('position', new THREE.Float32BufferAttribute(bp, 3)); bg.setAttribute('bc', new THREE.Float32BufferAttribute(bc, 3)); bg.setIndex(bi); bg.computeVertexNormals();
+  { const n = bg.attributes.normal; for (let i = 0; i <= NLb; i++) { const a = i * (NR + 1), b = a + NR, x = n.getX(a) + n.getX(b), y = n.getY(a) + n.getY(b), z = n.getZ(a) + n.getZ(b), l = Math.hypot(x, y, z); for (const k of [a, b]) n.setXYZ(k, x / l, y / l, z / l); } } // no seam along the rail
   const board = new THREE.Mesh(bg, new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, side: THREE.DoubleSide, uniforms: U,
     vertexShader: `precision highp float; in vec3 position,normal,bc; uniform mat4 projectionMatrix,viewMatrix,modelMatrix; out vec3 vP,vN,vC,vR; void main(){ vec4 p=modelMatrix*vec4(position,1.); vP=p.xyz; vN=mat3(modelMatrix)*normal; vC=bc; vR=position; gl_Position=projectionMatrix*viewMatrix*p; }`,
     fragmentShader: /* glsl */`precision highp float; in vec3 vP,vN,vC,vR; uniform vec3 uAccent; out vec4 o; ${LIT}
-      void main(){ vec3 N=normalize(vN); if(dot(N,uCam-vP)<0.) N=-N; float t=vC.x, x=vR.x; vec3 c=vec3(.80,.80,.77); float gl=.8;
-        if(t>1.5) c=vec3(.03,.035,.04); else { float d=step(.5,vC.z); c*=1.-.35*smoothstep(.0035,.0015,abs(x))*(1.-step(1.5,t));
-          float band=smoothstep(.0,.004,(t-.71)-abs(x)*.55)*smoothstep(.0,.004,.79-t+abs(x)*.55); c=mix(c,uAccent*.8,band*.92); float b2=smoothstep(.0,.004,(t-.80)-abs(x)*.55)*smoothstep(.0,.004,.815-t+abs(x)*.55); c=mix(c,vec3(.02,.03,.04),b2*d);
-          float pad=d*smoothstep(.0,.004,.20-t)*smoothstep(.0,.004,t-.03)*step(abs(x),.150); float gr=.7+.3*step(.5,fract(t*70.))*step(.5,fract(x*55.)); c=mix(c,vec3(.022)*gr,pad); gl=mix(gl,.15,pad);
-          float wax=d*smoothstep(.22,.26,t)*smoothstep(.70,.62,t)*(.5+.5*sin(x*310.+sin(t*400.)))*(.5+.5*sin(t*620.)); c*=1.-.10*wax; gl=mix(gl,.35,d*smoothstep(.22,.26,t)*smoothstep(.70,.62,t)); }
+      float edge(float d){ return smoothstep(.0022,-.0022,d); }
+      void main(){ vec3 N=normalize(vN); if(dot(N,uCam-vP)<0.) N=-N; float X=vC.x*71., x=vR.x/.0254, ax=abs(x); vec3 c=vec3(.80,.80,.775); float gl=.8;
+        if(vC.x>1.5){ c=mix(vec3(.026,.030,.036),uAccent*.5,smoothstep(.55,.62,vC.y)*.8); gl=.5; } else { float d=step(.5,vC.z);
+          c*=1.-.42*smoothstep(.10,.04,ax); // stringer
+          float lap=smoothstep(.055,.0,abs(abs(vC.y)-.86)); c*=1.-.05*lap*d;
+          // colour: sprayed along the rails from the nose, running out to nothing beside the front foot
+          float r=ax-mix(.8,9.7,1.-pow(clamp((X-34.)/33.,0.,1.),1.5)); r=max(r,X-69.2); c=mix(c,uAccent*.8,edge(-r*.0254)); c=mix(c,vec3(.03,.04,.05),d*edge((abs(r+.34)-.09)*.0254)*step(X,68.4));
+          float m=length(vec2(x,(X-47.5)*.8)); c=mix(c,vec3(.03,.04,.05),d*edge((abs(m-1.55)-.16)*.0254)); c=mix(c,vec3(.03,.04,.05),d*edge((abs(x*.35+.45*sin(x*2.1)-(X-47.5)*.8)-.18)*.0254)*step(m,1.45));
+          // tail pad in three pieces, cut to follow the outline
+          float w=mix(3.6,6.3,smoothstep(1.,12.,X)), front=12.6-.045*x*x, pad=d*edge((ax-w)*.0254)*edge((X-front)*.0254)*edge((1.0-X)*.0254)*(1.-edge((abs(ax-1.75)-.13)*.0254)*step(4.6,X))*(1.-edge((abs(X-4.7)-.12)*.0254));
+          vec2 gv=abs(fract(vec2(x+X,x-X)*1.6)-.5); float gr=.62+.38*smoothstep(.10,.22,min(gv.x,gv.y)); c=mix(c,vec3(.024,.026,.030)*gr,pad); gl=mix(gl,.12,pad);
+          float wa=d*smoothstep(14.,17.,X)*smoothstep(50.,44.,X)*smoothstep(8.6,7.2,ax); float lump=.5+.5*sin(x*7.9+sin(X*5.6))*sin(X*8.7+sin(x*4.)); c*=1.-.09*wa*lump; gl=mix(gl,.3,wa); }
         o=vec4(light(c,N,vP,gl,1.),1.); }` })); board.frustumCulled = false;
 
   // ---- posing ---------------------------------------------------------------------
@@ -96,7 +114,7 @@ export function makeRider(shared) {
     claim: { ...P0, hu: .86, hp: 4, sp: 2, st: 14, fa: 44, fe: 66, fb: 52, ra: 52, re: 70, rb: 56, fi: 1 },
   };
   // how quickly each part of the body answers, and how much it swings past: hips lead, the back follows, arms trail
-  const SPR = {}; for (const k in P0) SPR[k] = k[0] === 'h' ? [12, .85] : k[0] === 's' ? [8.5, .72] : /^[fr][aeb]$/.test(k) ? [7, .58] : [12, 1]; SPR.hu = [12.5, .62]; SPR.hf = SPR.ht = [9, .75]; SPR.gr = [14, 1]; SPR.prone = [13, 1];
+  const SPR = {}; for (const k in P0) SPR[k] = k[0] === 'h' ? [15, 1] : k[0] === 's' ? [11, .92] : /^[fr][aeb]$/.test(k) ? [7.5, .8] : [13, 1]; SPR.hu = [14, .86]; SPR.hf = SPR.ht = [12, .95]; SPR.gr = [14, 1]; SPR.prone = [13, 1];
   const KEYS = Object.keys(P0), cur = { ...P0 }, vel = Object.fromEntries(KEYS.map(k => [k, 0])), D2R = Math.PI / 180, cl = (x, a, b) => x < a ? a : x > b ? b : x, mx = (a, b, t) => a + (b - a) * t, sm = (a, b, x) => { x = cl((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
   const R = Array.from({ length: NB }, Q), X = Array.from({ length: NB }, V); const e1 = new THREE.Euler(), q1 = Q(), q2 = Q(), q3 = Q(), m = new THREE.Matrix4();
   const v = Array.from({ length: 16 }, V);
@@ -119,9 +137,9 @@ export function makeRider(shared) {
     pose(dt) {
       let sum = 0; for (const w in st.weights) sum += st.weights[w]; st.dt = dt; const live = 1 - cl(cur.prone * 1.4, 0, 1), add = rider.add;
       // the living part on top of the pose: knees soaking up load and chop, hips swaying, arms keeping balance
-      const n1 = wob(1.3, 2.3, 0), n2 = wob(1.7, 2.9, 2), n3 = wob(1.1, 3.1, 4), n4 = wob(1.9, 2.7, 5), pm = st.pump, L = cl(st.load - 1, -.8, 2.2);
+      const q = .6, n1 = q * wob(.9, 1.7, 0), n2 = q * wob(1.1, 1.9, 2), n3 = q * wob(.8, 1.8, 4), n4 = q * wob(1.2, 1.9, 5), pm = st.pump, L = cl(st.load - 1, -.8, 2.2);
       add.hu = -.030 * L + .085 * pm + .012 * n1; add.hf = .030 * n2 + .05 * st.drive - .025 * pm; add.ht = .022 * n3; add.hp = 2.5 * L - 10 * pm + 2.5 * n1; add.sp = 3 * L - 9 * pm + 3 * n2; add.st = 7 * n3 + 10 * st.lead; add.hy = 4 * n4 + 4 * st.lead; add.sl = 3 * n2 - 7 * st.turn; add.hr = 3 * n1 + 4 * pm;
-      add.fa = 9 * n2 + 8 * pm; add.fe = 9 * n3 + 24 * pm + 8 * L - 10 * st.turn - 160 * st.bump; add.fb = 12 * n4 - 16 * pm + 8 * L; add.ra = 7 * n4 - 6 * pm; add.re = 11 * n1 + 18 * pm + 6 * L + 12 * st.turn - 200 * st.bump; add.rb = 12 * n3 - 12 * pm + 6 * L; add.hl = .2 * L;
+      add.fa = 9 * n2 + 8 * pm; add.fe = 9 * n3 + 24 * pm + 8 * L - 10 * st.turn - 80 * st.bump; add.fb = 12 * n4 - 16 * pm + 8 * L; add.ra = 7 * n4 - 6 * pm; add.re = 11 * n1 + 18 * pm + 6 * L + 12 * st.turn - 80 * st.bump; add.rb = 12 * n3 - 12 * pm + 6 * L; add.hl = .2 * L;
       const steps = Math.max(1, Math.ceil(dt / .017)), h = dt / steps;
       for (const q of KEYS) { let t = 0; for (const w in st.weights) t += POSES[w][q] * st.weights[w]; t = t / (sum || 1) + (add[q] || 0) * live; if (dt <= 0) { cur[q] = t; vel[q] = 0; } else { const [w, z] = SPR[q]; for (let i = 0; i < steps; i++) { vel[q] += ((t - cur[q]) * w * w - vel[q] * 2 * z * w) * h; cur[q] += vel[q] * h; } } } },
     add: {},
@@ -156,7 +174,7 @@ export function makeRider(shared) {
         childPos(iC); R[iC].copy(Rc).multiply(q1.setFromEuler(e1.set(0, sd * -mx(-7, 15, sm(-.2, .9, z)) * D2R, sd * mx(-3, 24, sm(-.7, .8, y)) * D2R, 'XYZ'))); childPos(iA);
         const reach = Math.sqrt(A.len1 * A.len1 + A.len2 * A.len2 + 2 * A.len1 * A.len2 * Math.cos(bend)), h = tmp.copy(X[iA]).addScaledVector(Co, x * reach).addScaledVector(Cu, y * reach).addScaledVector(Cf, z * reach);
         // loose hands: they lag when the body is thrown about, swing through and settle
-        if (dt > 0) { if (st.fresh || h.distanceToSquared(A.last) > 4) { A.off.set(0, 0, 0); A.offV.set(0, 0, 0); A.acc.set(0, 0, 0); A.lastV.copy(h).sub(A.last).divideScalar(dt); if (h.distanceToSquared(A.last) > 4) A.lastV.set(0, 0, 0); } else { const vn = v[10].copy(h).sub(A.last).divideScalar(dt), an = v[11].copy(vn).sub(A.lastV).divideScalar(dt); A.lastV.copy(vn); an.clampLength(0, 45); A.acc.lerp(an, 1 - Math.exp(-dt * 16)); const w = 15, z2 = .45, n = Math.max(1, Math.ceil(dt / .012)), hh = dt / n; for (let i = 0; i < n; i++) { A.offV.addScaledVector(A.off, -w * w * hh).addScaledVector(A.offV, -2 * z2 * w * hh).addScaledVector(A.acc, -.62 * hh); A.off.addScaledVector(A.offV, hh); } A.off.clampLength(0, .17); } A.last.copy(h); }
+        if (dt > 0) { if (st.fresh || h.distanceToSquared(A.last) > 4) { A.off.set(0, 0, 0); A.offV.set(0, 0, 0); A.acc.set(0, 0, 0); A.lastV.copy(h).sub(A.last).divideScalar(dt); if (h.distanceToSquared(A.last) > 4) A.lastV.set(0, 0, 0); } else { const vn = v[10].copy(h).sub(A.last).divideScalar(dt), an = v[11].copy(vn).sub(A.lastV).divideScalar(dt); A.lastV.copy(vn); an.clampLength(0, 45); A.acc.lerp(an, 1 - Math.exp(-dt * 16)); const w = 17, z2 = .7, n = Math.max(1, Math.ceil(dt / .012)), hh = dt / n; for (let i = 0; i < n; i++) { A.offV.addScaledVector(A.off, -w * w * hh).addScaledVector(A.offV, -2 * z2 * w * hh).addScaledVector(A.acc, -.5 * hh); A.off.addScaledVector(A.offV, hh); } A.off.clampLength(0, .13); } A.last.copy(h); }
         h.addScaledVector(A.off, stand);
         if (A.wet.lengthSq() > 1e-5) { const w = v[13].copy(A.wet), g = v[12].copy(h).sub(X[iA]), d0 = g.length(), zz = g.dot(Cf), c0 = w.dot(Cf); if (c0 < 0) w.addScaledVector(Cf, cl(.02 - zz - c0, 0, -c0)); g.add(w); if (g.length() < d0 * .85) g.setLength(d0 * .85); h.copy(X[iA]).add(g); } // the wall of the wave can move a hand, but not behind the back
         if (!front && c.gr > .02) { bs(-.10, .235, .02, v[14]); h.lerp(v[14], c.gr * stand); } // a hand on the rail
@@ -179,7 +197,7 @@ export function makeRider(shared) {
         const foot = Q3.copy(q3).multiply(q1.setFromAxisAngle(kneeX, lift)); bs(ff, -.045, .080, tmp2); if (lift > 0) { const bl = v[13].copy(REST[B['toes' + s]]).sub(REST[iN]); tmp2.add(v[14].copy(bl).applyQuaternion(q3)).sub(v[14].copy(bl).applyQuaternion(foot)); }
         if (pr > .02) { const side = v[13].crossVectors(F, Up).multiplyScalar(-sd), lie = sm(.75, 1, pr); bs(mx(ff, -.95, lie), mx(-.03, 0, lie), .12, v[14]).addScaledVector(side, .10 * lie + .05); tmp2.lerp(v[14], sm(.3, 1, pr)); }
         if (st.flail) tmp2.addScaledVector(Up, (.10 + Math.sin(time * 6 + sd) * .16) * st.flail).addScaledVector(T, (.05 + Math.cos(time * 6.7 + sd * 1.4) * .14) * st.flail).addScaledVector(F, Math.sin(time * 5.3 + sd * 2) * .10 * st.flail);
-        const kn = wob(1.6, 2.4, front ? 1 : 3) * .10 + st.turn * .10; pole.copy(T).multiplyScalar(front ? 1 : 1 - .30 * c.kt).addScaledVector(F, (front ? .52 : .12 + .62 * c.kt) + kn).addScaledVector(Up, .15); if (pr > .5) { const lie = sm(.8, 1, pr); pole.lerp(v[14].copy(Up).addScaledVector(T, .9).addScaledVector(F, .4), sm(.5, .7, pr)).lerp(v[14].copy(Up).negate().addScaledVector(F, .2), lie); }
+        const kn = wob(1.1, 1.7, front ? 1 : 3) * .04 + st.turn * .10; pole.copy(T).multiplyScalar(front ? 1 : 1 - .30 * c.kt).addScaledVector(F, (front ? .52 : .12 + .62 * c.kt) + kn).addScaledVector(Up, .15); if (pr > .5) { const lie = sm(.8, 1, pr); pole.lerp(v[14].copy(Up).addScaledVector(T, .9).addScaledVector(F, .4), sm(.5, .7, pr)).lerp(v[14].copy(Up).negate().addScaledVector(F, .2), lie); }
         childPos(iL); { const kd = v[13].copy(tmp2).sub(X[iL]).normalize(), t = pole.addScaledVector(kd, -pole.dot(kd)).normalize().applyQuaternion(q1.copy(quat).invert()); if (dt > 0 && A.on) A.knee.lerp(t, 1 - Math.exp(-dt * 13)).addScaledVector(kneeX, .001).normalize(); else A.knee.copy(t); pole.copy(A.knee).applyQuaternion(quat); } // knees swing across, they don't jump
         limb(iL, iK, iN, tmp2, pole, kneeRest, .985);
         q2.copy(foot); if (pr > .3) { q1.copy(R[iK]).multiply(q3.setFromEuler(e1.set(1.1, 0, 0))); q2.slerp(q1, sm(.7, 1, pr)); } if (st.flail) q2.slerp(q1.copy(R[iK]).multiply(q3.setFromEuler(e1.set(.5, 0, 0))), st.flail); R[iN].copy(q2); childPos(B['toes' + s]); R[B['toes' + s]].copy(q2); if (lift > 0) R[B['toes' + s]].multiply(q1.setFromAxisAngle(kneeX, -lift)); }
