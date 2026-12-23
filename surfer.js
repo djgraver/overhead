@@ -25,13 +25,13 @@ export function makeRider(shared) {
     const I = g.index.array, a = V(), b = V(), c = V(); for (let i = 0; i < I.length; i += 3) { const [x, y, z] = [id[I[i]], id[I[i + 1]], id[I[i + 2]]]; a.fromArray(pos, x * 3); b.fromArray(pos, y * 3).sub(a); c.fromArray(pos, z * 3).sub(a); b.cross(c); for (const k of [x, y, z]) { N[k * 3] += b.x; N[k * 3 + 1] += b.y; N[k * 3 + 2] += b.z; } }
     for (let i = 0; i < n; i++) { const k = id[i] * 3; a.set(N[k], N[k + 1], N[k + 2]).normalize(); if (i !== id[i]) { N[i * 3] = a.x; N[i * 3 + 1] = a.y; N[i * 3 + 2] = a.z; } } for (let i = 0; i < n; i++) { a.fromArray(N, i * 3).normalize().toArray(N, i * 3); } g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); }
   const bones = Array.from({ length: NB * 3 }, () => new THREE.Vector4());
-  const own = { uBones: { value: bones }, tSkin: { value: null }, tHair: { value: null }, tEye: { value: null }, uShade: { value: 0 }, uTube: { value: 0 }, uEyes: { value: 0 }, uAccent: { value: V(.85, .20, .05) } };
+  const own = { uBones: { value: bones }, tSkin: { value: null }, tHair: { value: null }, tEye: { value: null }, uShade: { value: 0 }, uTube: { value: 0 }, uEyes: { value: 0 }, uVest: { value: 0 }, uAccent: { value: V(.85, .20, .05) } };
   const L = (k, f) => new THREE.TextureLoader().load(new URL(f, import.meta.url).href, t => { t.flipY = false; t.colorSpace = THREE.NoColorSpace; t.anisotropy = 4; own[k].value = t; });
   const U = { ...shared, ...own }; L('tSkin', 'skin.webp'); L('tHair', 'hair.webp'); L('tEye', 'eyes.webp');
   const body = new THREE.Mesh(g, new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, side: THREE.DoubleSide, alphaToCoverage: true, uniforms: U,
     vertexShader: /* glsl */`precision highp float; uniform float uEyes; in vec3 position,normal; in vec2 uv; in vec4 si,sw,si2,sw2; in float mt; uniform mat4 projectionMatrix,viewMatrix; uniform vec4 uBones[${NB * 3}]; out vec3 vP,vN,vR,vRn; out vec2 vUv; flat out float vM;
       void main(){ vec4 a=vec4(0.),b=vec4(0.),c=vec4(0.); for(int i=0;i<4;i++){ int k=int(si[i]+.5)*3; a+=uBones[k]*sw[i]; b+=uBones[k+1]*sw[i]; c+=uBones[k+2]*sw[i]; k=int(si2[i]+.5)*3; a+=uBones[k]*sw2[i]; b+=uBones[k+1]*sw2[i]; c+=uBones[k+2]*sw2[i]; } vec4 p=vec4(position,1.); vP=vec3(dot(a,p),dot(b,p),dot(c,p)); vN=vec3(dot(a.xyz,normal),dot(b.xyz,normal),dot(c.xyz,normal)); vR=position; vRn=normal; vUv=uv; vM=mt; gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); if(uEyes>.5&&position.y>1.44&&abs(position.x)<.2) gl_Position=vec4(0.,0.,-9.,1.); }`,
-    fragmentShader: /* glsl */`precision highp float; in vec3 vP,vN,vR,vRn; in vec2 vUv; flat in float vM; out vec4 o; uniform sampler2D tSkin,tHair,tEye; uniform vec3 uAccent; ${LIT}
+    fragmentShader: /* glsl */`precision highp float; in vec3 vP,vN,vR,vRn; in vec2 vUv; flat in float vM; out vec4 o; uniform sampler2D tSkin,tHair,tEye; uniform vec3 uAccent; uniform float uVest; ${LIT}
       float edge(float a,float w){ return smoothstep(-w,w,a); }
       void main(){ vec2 uv=vec2(vUv.x,1.-vUv.y); vec3 N=normalize(vN); vec3 V=normalize(uCam-vP); if(dot(N,V)<0.&&vM>.5) N=-N; float ao=1.; vec3 c; 
         if(vM>1.5){ c=pow(texture(tEye,uv).rgb,vec3(2.2)); o=vec4(light(c,N,vP,.8,.75),1.); return; }
@@ -46,7 +46,8 @@ export function makeRider(shared) {
           float bd=smoothstep(1.632,1.612,r.y+.10*max(0.,ax-.03))*smoothstep(1.545,1.575,r.y)*smoothstep(.055,.085,r.z); sk*=mix(vec3(1.),vec3(.78,.80,.84),bd); }
         float side=smoothstep(.115,.150,ax)*(1.-arm)*step(.95,r.y); float stripe=arm*smoothstep(.006,.004,abs(r.y-(1.372-.0*ax))-.020);
         float seam=min(abs(ax-.088-.02*sin(r.y*6.)),abs(r.y-1.01)); float knee=smoothstep(.075,.06,length(vec2(ax-.175,(r.y-.50)*.72)))*step(0.,r.z);
-        vec3 su=mix(vec3(.0125,.0135,.016),vec3(.030,.034,.040),side); su=mix(su,uAccent*.62,stripe); su=mix(su,vec3(.024),knee); su*=1.-.5*smoothstep(.0035,.0015,seam)*step(.13,r.y);
+        vec3 su=mix(vec3(.0125,.0135,.016),vec3(.030,.034,.040),side); su=mix(su,uAccent*.62,stripe); su=mix(su,vec3(.024),knee); { float ve=uVest*(1.-arm)*smoothstep(1.005,1.015,r.y)*smoothstep(1.500,1.488,r.y)*smoothstep(.205,.195,ax); su=mix(su,uAccent*1.05*(1.-.5*smoothstep(.006,.003,min(ax,abs(r.y-1.20)))),ve); } // an impact vest on big days
+         su*=1.-.5*smoothstep(.0035,.0015,seam)*step(.13,r.y);
         float logo=smoothstep(.0,.003,.020-length(vec2(r.x-.085,(r.y-1.345)*1.7)))*step(0.,r.z); su=mix(su,vec3(.7),logo*.8);
         c=mix(sk,su,suit); float cre=.5+.5*sin(r.y*95.+sin(r.x*40.)*2.); ao=mix(1.,.80+.2*cre,suit*.35); ao*=mix(1.,.72,smoothstep(.14,.05,ax)*step(.55,r.y)*step(r.y,.92));
         o=vec4(light(c,N,vP,mix(.28,.17,suit),ao),1.); }` }));
@@ -96,25 +97,31 @@ export function makeRider(shared) {
   //   sp st sl  spine rounded, twisted to the nose, bent sideways
   //   fa fe fb  front arm: 0 = straight ahead of the chest, 90 = out to the side; -90 = hanging, 0 = level; elbow bend
   //   ra re rb  rear arm, the same            nf tf  feet      kt hl  rear knee tucked in, rear heel lifted
-  //   gr fi     rear hand on the rail, fists  prone  lying down
-  const P0 = { hf: -.05, ht: -.05, hu: .75, hy: 34, hp: 17, hr: 0, sp: 36, st: 22, sl: 0, fa: 30, fe: -26, fb: 48, ra: 80, re: -20, rb: 42, nf: .30, tf: -.43, kt: .45, hl: 0, gr: 0, fi: 0, prone: 0 };
+  //   gr gf     rear hand on the toe rail, front hand on the heel rail   fi  fists   prone  lying down
+  const P0 = { hf: -.02, ht: -.05, hu: .72, hy: 42, hp: 9, hr: 0, sp: 27, st: 20, sl: 0, fa: 34, fe: -34, fb: 26, ra: 98, re: -22, rb: 60, nf: .30, tf: -.43, kt: .5, hl: 0, gr: 0, gf: 0, fi: 0, prone: 0 };
   const POSES = {
     trim: P0,
-    crouch: { ...P0, hf: -.10, ht: -.12, hu: .44, hp: 28, sp: 54, st: 20, fa: 24, fe: -36, fb: 34, ra: 84, re: -4, rb: 26, kt: .62, hl: .35 },
-    crouchBack: { ...P0, hf: -.09, ht: -.13, hu: .42, hy: 50, hp: 20, sp: 48, st: 30, fa: 74, fe: -6, fb: 28, ra: 30, re: -50, rb: 40, kt: .7, hl: .45, gr: .9 },
-    toeLow: { ...P0, hf: -.05, ht: .02, hu: .55, hy: 38, hp: 22, sp: 37, st: 28, sl: -6, fa: 44, fe: 14, fb: 30, ra: 64, re: -56, rb: 22, kt: .46, hl: .2 },
-    heelLow: { ...P0, hf: -.07, ht: -.17, hu: .57, hy: 54, hp: 4, sp: 22, st: 34, sl: 4, fa: 62, fe: 2, fb: 34, ra: 26, re: -34, rb: 54, kt: .55 },
-    heelTop: { ...P0, hf: -.13, ht: -.15, hu: .53, hy: 50, hp: 20, sp: 32, st: 46, sl: 8, fa: 76, fe: -22, fb: 30, ra: 56, re: 30, rb: 48, kt: .6 },
-    toeTop: { ...P0, hf: -.12, ht: .02, hu: .52, hy: 18, hp: 27, sp: 42, st: -10, sl: -6, fa: 4, fe: -34, fb: 40, ra: 94, re: 24, rb: 32, kt: .45, hl: .2 },
-    stall: { ...P0, hf: -.19, ht: -.08, hu: .64, hp: 20, sp: 36, fa: 34, fe: 4, fb: 36, ra: 88, re: -44, rb: 18 },
+    crouch: { ...P0, hf: -.08, ht: -.12, hu: .44, hp: 24, sp: 50, st: 20, fa: 24, fe: -36, fb: 34, ra: 84, re: -4, rb: 26, kt: .62, hl: .35 },
+    // folded up in the barrel, a hand on the outside rail and the back knee dropped in between the feet; the first is for a rider facing the wave, who trails the back hand in the wall and holds on with the front one
+    grab: { ...P0, hf: -.15, ht: -.09, hu: .27, hy: 62, hp: 17, sp: 44, st: 40, sl: -14, fa: 30, fe: -70, fb: 16, ra: 92, re: 8, rb: 24, kt: .9, hl: .5, gf: 1 },
+    grabBack: { ...P0, hf: -.12, ht: -.13, hu: .36, hy: 50, hp: 18, sp: 48, st: 26, sl: 6, fa: 78, fe: 4, fb: 24, ra: 30, re: -54, rb: 40, kt: .95, hl: .6, gr: 1 },
+    toeLow: { ...P0, hf: .02, ht: .05, hu: .54, hy: 40, hp: 24, sp: 34, st: 30, sl: -12, fa: 46, fe: 30, fb: 24, ra: 74, re: -64, rb: 14, kt: .5, hl: .3 },
+    heelLow: { ...P0, hf: -.02, ht: -.18, hu: .56, hy: 58, hp: 2, sp: 18, st: 38, sl: 8, fa: 70, fe: 22, fb: 24, ra: 34, re: -48, rb: 40, kt: .6 },
+    heelTop: { ...P0, hf: -.14, ht: -.15, hu: .58, hy: 54, hp: 12, sp: 24, st: 50, sl: 12, fa: 84, fe: -18, fb: 20, ra: 50, re: 52, rb: 36, kt: .65 },
+    toeTop: { ...P0, hf: -.14, ht: .03, hu: .57, hy: 14, hp: 26, sp: 38, st: -20, sl: -12, fa: 2, fe: -40, fb: 28, ra: 94, re: 46, rb: 24, kt: .5, hl: .25 },
+    low: { ...P0, hf: .03, ht: -.08, hu: .52, hy: 36, hp: 18, sp: 38, st: 26, sl: 5, fa: 30, fe: -44, fb: 18, ra: 70, re: -58, rb: 20, kt: .62, hl: .3 }, // dropped into the legs, back hand trailing in the water
+    tall: { ...P0, hf: -.08, ht: -.02, hu: .79, hy: 50, hp: 2, sp: 15, st: 6, sl: -4, fa: 62, fe: 4, fb: 36, ra: 96, re: 12, rb: 46, kt: .4 }, // up on straighter legs, arms wide
+    fast: { ...P0, hf: .09, ht: -.05, hu: .56, hy: 30, hp: 22, sp: 40, st: 16, fa: 14, fe: -24, fb: 14, ra: 104, re: -30, rb: 34, kt: .55, hl: .25 }, // weight on the front foot, arms along the board
+    stall: { ...P0, hf: -.27, ht: -.09, hu: .62, hy: 46, hp: -4, sp: 16, st: 20, fa: 46, fe: 16, fb: 30, ra: 92, re: -46, rb: 18, kt: .5 }, // sat back on the tail
     air: { ...P0, hf: -.04, ht: -.10, hu: .44, hy: 32, hp: 32, sp: 54, st: 14, fa: 58, fe: 46, fb: 36, ra: 60, re: -50, rb: 30, tf: -.36, kt: .7, gr: 1 },
     loose: { ...P0, hu: .74, hy: 20, hp: 20, sp: 28, st: 0, fa: 70, fe: 26, fb: 46, ra: 74, re: 18, rb: 52, kt: .4 },
+    sink: { ...P0, hf: -.18, ht: -.06, hu: .60, hy: 34, hp: 16, sp: 20, st: 4, fa: 86, fe: 34, fb: 34, ra: 92, re: 40, rb: 32, kt: .4 }, // arms out, trying to stay on a board that has stopped
     prone: { ...P0, hf: -.12, ht: 0, hu: .13, hy: 0, hp: 0, sp: -30, st: 0, prone: 1 },
     push: { ...P0, hf: -.18, ht: 0, hu: .36, hy: 6, hp: 10, sp: 4, st: 0, nf: .02, tf: -.62, prone: .72 },
     claim: { ...P0, hu: .86, hp: 4, sp: 2, st: 14, fa: 44, fe: 66, fb: 52, ra: 52, re: 70, rb: 56, fi: 1 },
   };
   // how quickly each part of the body answers, and how much it swings past: hips lead, the back follows, arms trail
-  const SPR = {}; for (const k in P0) SPR[k] = k[0] === 'h' ? [15, 1] : k[0] === 's' ? [11, .92] : /^[fr][aeb]$/.test(k) ? [7.5, .8] : [13, 1]; SPR.hu = [14, .86]; SPR.hf = SPR.ht = [12, .95]; SPR.gr = [14, 1]; SPR.prone = [13, 1];
+  const SPR = {}; for (const k in P0) SPR[k] = k[0] === 'h' ? [13, .9] : k[0] === 's' ? [10, .72] : /^[fr][aeb]$/.test(k) ? [7.5, .58] : [13, 1]; SPR.hu = [13, .74]; SPR.hf = SPR.ht = [11, .85]; SPR.gr = SPR.gf = [12, 1]; SPR.prone = [13, 1];
   const KEYS = Object.keys(P0), cur = { ...P0 }, vel = Object.fromEntries(KEYS.map(k => [k, 0])), D2R = Math.PI / 180, cl = (x, a, b) => x < a ? a : x > b ? b : x, mx = (a, b, t) => a + (b - a) * t, sm = (a, b, x) => { x = cl((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
   const R = Array.from({ length: NB }, Q), X = Array.from({ length: NB }, V); const e1 = new THREE.Euler(), q1 = Q(), q2 = Q(), q3 = Q(), m = new THREE.Matrix4();
   const v = Array.from({ length: 16 }, V);
@@ -128,7 +135,7 @@ export function makeRider(shared) {
   // each arm: which way its elbow points at rest, which way the palm faces, and where the hand is lagging
   const ARM = {}; for (const s of 'LR') { const a = REST[B['arm' + s]], b = REST[B['fore' + s]], c = REST[B['hand' + s]], d = V().copy(c).sub(a).normalize(), rp = V().copy(b).sub(a); rp.addScaledVector(d, -rp.dot(d)).normalize(); const fd = V().copy(REST[B['fing' + s]]).sub(c).normalize(), lat = V(...D.palm[s][1]).sub(V(...D.palm[s][0])).normalize(); lat.addScaledVector(fd, -lat.dot(fd)).normalize(); const palm = V().crossVectors(fd, lat).normalize(); if (palm.y > 0) palm.negate(); ARM[s] = { rp, fd, lat, palm, len1: a.distanceTo(b), len2: b.distanceTo(c), sd: s === 'L' ? 1 : -1, wet: V(), off: V(), offV: V(), last: V(), lastV: V(), acc: V(), loc: V(), knee: V(0, 0, 1), on: false, curl: V().crossVectors(fd, palm).normalize(), tw: 0 }; }
   const kneeRest = V(0, 0, 1), kneeX = V(1, 0, 0), Q3 = Q(); const facing = (d, up, out) => { const z = v[0].copy(d).normalize(), x = v[2].crossVectors(up, z).normalize(), y = v[1].crossVectors(z, x); m.makeBasis(x, y, z); return out.setFromRotationMatrix(m); };
-  const st = { stance: -1, weights: { trim: 1 }, time: 0, paddle: 0, paddleOn: false, flail: 0, upright: 1, dt: 0, turn: 0, lead: 0, load: 1, pump: 0, bump: 0, drive: 0, look: null, fresh: true };
+  const st = { stance: -1, weights: { trim: 1 }, time: 0, paddle: 0, paddleOn: false, flail: 0, upright: 1, dt: 0, turn: 0, lead: 0, load: 1, pump: 0, side: 0, fore: 0, beat: 1, bump: 0, drive: 0, look: null, fresh: true };
   const F = V(), T = V(), Up = V(), Ub = V(), Tb = V(), O = V(), tmp = V(), tmp2 = V(), pole = V(), look = V(1, 0, 0), Cf = V(), Co = V(), Hf = V(), Ho = V(), Cu = V();
   const bs = (f, t, u, out) => out.copy(O).addScaledVector(F, f).addScaledVector(T, t).addScaledVector(Up, u), bb = (f, t, u, out) => out.copy(O).addScaledVector(F, f).addScaledVector(Tb, t).addScaledVector(Ub, u); // on the board, and in the rider's own more upright balance
   const wob = (a, b, c) => Math.sin(st.time * a + c) * .6 + Math.sin(st.time * b + c * 2.3 + 1) * .4;
@@ -136,10 +143,11 @@ export function makeRider(shared) {
   const rider = { body, board, own, st, POSES, X, B, R, ARM, REST, k: 1, // k: size of the body in wave units, small on a big wave
     pose(dt) {
       let sum = 0; for (const w in st.weights) sum += st.weights[w]; st.dt = dt; const live = 1 - cl(cur.prone * 1.4, 0, 1), add = rider.add;
-      // the living part on top of the pose: knees soaking up load and chop, hips swaying, arms keeping balance
-      const q = .6, n1 = q * wob(.9, 1.7, 0), n2 = q * wob(1.1, 1.9, 2), n3 = q * wob(.8, 1.8, 4), n4 = q * wob(1.2, 1.9, 5), pm = st.pump, L = cl(st.load - 1, -.8, 2.2);
-      add.hu = -.030 * L + .085 * pm + .012 * n1; add.hf = .030 * n2 + .05 * st.drive - .025 * pm; add.ht = .022 * n3; add.hp = 2.5 * L - 10 * pm + 2.5 * n1; add.sp = 3 * L - 9 * pm + 3 * n2; add.st = 7 * n3 + 10 * st.lead; add.hy = 4 * n4 + 4 * st.lead; add.sl = 3 * n2 - 7 * st.turn; add.hr = 3 * n1 + 4 * pm;
-      add.fa = 9 * n2 + 8 * pm; add.fe = 9 * n3 + 24 * pm + 8 * L - 10 * st.turn - 80 * st.bump; add.fb = 12 * n4 - 16 * pm + 8 * L; add.ra = 7 * n4 - 6 * pm; add.re = 11 * n1 + 18 * pm + 6 * L + 12 * st.turn - 80 * st.bump; add.rb = 12 * n3 - 12 * pm + 6 * L; add.hl = .2 * L;
+      // The living part on top of the pose. pump: down (-1) and up (1) through the legs, over and over; side: weight rolled to the
+      // toes (1) or the heels (-1); fore: weight to the nose (1) or the tail (-1); lead: the shoulders opening ahead of a turn.
+      const q = .75, n1 = q * wob(.9, 1.7, 0), n2 = q * wob(1.1, 1.9, 2), n3 = q * wob(.8, 1.8, 4), n4 = q * wob(1.2, 1.9, 5), pm = st.pump, sd = st.side, fo = st.fore, L = cl(st.load - 1, -.9, 2.2);
+      add.hu = -.040 * L + .115 * pm + .014 * n1; add.hf = .030 * n2 + .05 * st.drive + .05 * fo - .035 * pm; add.ht = .022 * n3 + .050 * sd; add.hp = 3 * L - 11 * pm + 2.5 * n1 + 4 * fo + 5 * sd; add.sp = 4 * L - 12 * pm + 4 * n2 + 3 * sd; add.st = 6 * n3 + 24 * st.lead + 9 * pm; add.hy = 4 * n4 + 12 * st.lead; add.sl = 3 * n2 - 9 * st.turn - 7 * sd; add.hr = 3 * n1 + 5 * pm;
+      add.fa = 10 * n2 + 9 * pm + 12 * st.lead; add.fe = 9 * n3 + 30 * pm + 10 * L - 14 * st.turn - 16 * sd - 80 * st.bump; add.fb = 12 * n4 - 20 * pm + 6 * L; add.ra = 7 * n4 - 14 * pm; add.re = 11 * n1 + 24 * pm + 9 * L + 16 * st.turn + 18 * sd - 80 * st.bump; add.rb = 12 * n3 - 24 * pm + 6 * L; add.hl = .2 * L;
       const steps = Math.max(1, Math.ceil(dt / .017)), h = dt / steps;
       for (const q of KEYS) { let t = 0; for (const w in st.weights) t += POSES[w][q] * st.weights[w]; t = t / (sum || 1) + (add[q] || 0) * live; if (dt <= 0) { cur[q] = t; vel[q] = 0; } else { const [w, z] = SPR[q]; for (let i = 0; i < steps; i++) { vel[q] += ((t - cur[q]) * w * w - vel[q] * 2 * z * w) * h; cur[q] += vel[q] * h; } } } },
     add: {},
@@ -148,13 +156,15 @@ export function makeRider(shared) {
       const c = cur, time = st.time, dt = st.dt; board.position.copy(sep ? sep.boardPos : pos); board.quaternion.copy(sep ? sep.boardQ : quat); board.scale.setScalar(rider.k); board.updateMatrixWorld(); const ns = st.stance > 0 ? 1 : -1; // the nose is on the left of a regular rider, the right of a goofy one
       O.copy(pos); F.set(0, 0, 1).applyQuaternion(quat); Up.set(0, 1, 0).applyQuaternion(quat); T.set(1, 0, 0).applyQuaternion(quat).multiplyScalar(-st.stance);
       const pr = cl(c.prone, 0, 1), stand = 1 - pr;
-      Ub.copy(Up); if (!sep) Ub.y += .30 * stand * st.upright + Math.max(0, .2 - Up.y) * .9 * Math.max(0, st.upright); if (!sep) { Ub.normalize().addScaledVector(T, .22 * st.turn * stand); if (Ub.y < .62) Ub.y += (.62 - Ub.y) * .8 * stand * Math.max(0, st.upright); } Ub.addScaledVector(F, -Ub.dot(F)).normalize(); Tb.copy(T).addScaledVector(Ub, -T.dot(Ub)).normalize();
+      Ub.copy(Up); if (!sep) Ub.y += .30 * stand * st.upright + Math.max(0, .2 - Up.y) * .9 * Math.max(0, st.upright); if (!sep) { Ub.normalize().addScaledVector(T, (.27 * st.turn + .13 * st.side) * stand); if (Ub.y < .62) Ub.y += (.62 - Ub.y) * .8 * stand * Math.max(0, st.upright); } Ub.addScaledVector(F, -Ub.dot(F)).normalize(); if (!sep) Ub.addScaledVector(F, (.13 * st.fore + .07 * st.drive) * stand).normalize(); Tb.copy(T).addScaledVector(Ub, -T.dot(Ub)).normalize();
       // ---- hips
-      bb(c.hf, c.ht, Math.max(c.hu, mx(.30, .1, pr)), X[0]); X[0].addScaledVector(Up, -st.bump * .8 * stand); // the legs take the chop, the head stays level
+      bb(c.hf, c.ht, Math.max(c.hu < .44 && pr < .1 ? .44 - .16 * (1 - Math.exp((c.hu - .44) / .16)) : c.hu, mx(.29, .1, pr)), X[0]); X[0].addScaledVector(Up, -st.bump * .8 * stand); // the legs take the chop, the head stays level
       const S = v[12].crossVectors(Ub, Tb); m.makeBasis(S, Ub, Tb); q3.setFromRotationMatrix(m);
       const lean = sep ? 0 : cl(Tb.y, -.9, .5) * stand; e1.set(c.hp * D2R + lean * .55, c.hy * D2R * ns, -c.hr * D2R * ns, 'YXZ'); q3.multiply(q1.setFromEuler(e1));
       if (pr > 0) { v[10].copy(F); v[11].copy(Up).negate(); S.crossVectors(v[10], v[11]); m.makeBasis(S, v[10], v[11]); q2.setFromRotationMatrix(m); q3.slerp(q2, pr * pr * (3 - 2 * pr)); }
       R[0].copy(q3);
+      // however far the weight is thrown, both feet stay on the deck: the hips give way first
+      if (pr < .3 && !st.flail) for (let i = 0; i < 3; i++) for (const s of 'LR') { const a = B['leg' + s], b = B['shin' + s], n = B['foot' + s], most = .97 * (REST[a].distanceTo(REST[b]) + REST[b].distanceTo(REST[n])), d = bs(s === (st.stance > 0 ? 'L' : 'R') ? c.nf : c.tf, -.045, .080, tmp2).sub(childPos(a)), l = d.length(); if (l > most) X[0].addScaledVector(d, (l - most) / l); }
       // ---- back: rounded and twisted a little at every level
       const turn = (i, x, y, z) => { childPos(i); R[i].copy(R[PAR[i]]).multiply(q1.setFromEuler(e1.set(x * D2R, y * D2R * ns, z * D2R * ns, 'YXZ'))); }; const lf = lean * 14;
       turn(B.spine, c.sp * .42 + lf, c.st * .25, c.sl * .35); turn(B.mid, c.sp * .38 + lf * .6, c.st * .40, c.sl * .40); turn(B.chest, c.sp * .20, c.st * .35, c.sl * .25);
@@ -177,9 +187,9 @@ export function makeRider(shared) {
         if (dt > 0) { if (st.fresh || h.distanceToSquared(A.last) > 4) { A.off.set(0, 0, 0); A.offV.set(0, 0, 0); A.acc.set(0, 0, 0); A.lastV.copy(h).sub(A.last).divideScalar(dt); if (h.distanceToSquared(A.last) > 4) A.lastV.set(0, 0, 0); } else { const vn = v[10].copy(h).sub(A.last).divideScalar(dt), an = v[11].copy(vn).sub(A.lastV).divideScalar(dt); A.lastV.copy(vn); an.clampLength(0, 45); A.acc.lerp(an, 1 - Math.exp(-dt * 16)); const w = 17, z2 = .7, n = Math.max(1, Math.ceil(dt / .012)), hh = dt / n; for (let i = 0; i < n; i++) { A.offV.addScaledVector(A.off, -w * w * hh).addScaledVector(A.offV, -2 * z2 * w * hh).addScaledVector(A.acc, -.5 * hh); A.off.addScaledVector(A.offV, hh); } A.off.clampLength(0, .13); } A.last.copy(h); }
         h.addScaledVector(A.off, stand);
         if (A.wet.lengthSq() > 1e-5) { const w = v[13].copy(A.wet), g = v[12].copy(h).sub(X[iA]), d0 = g.length(), zz = g.dot(Cf), c0 = w.dot(Cf); if (c0 < 0) w.addScaledVector(Cf, cl(.02 - zz - c0, 0, -c0)); g.add(w); if (g.length() < d0 * .85) g.setLength(d0 * .85); h.copy(X[iA]).add(g); } // the wall of the wave can move a hand, but not behind the back
-        if (!front && c.gr > .02) { bs(-.10, .235, .02, v[14]); h.lerp(v[14], c.gr * stand); } // a hand on the rail
+        const grip = (front ? c.gf : c.gr) * stand; if (grip > .02) { front ? bs(.17, -.240, .005, v[14]) : bs(-.04, .245, .005, v[14]); h.lerp(v[14], grip); } // a hand on the rail
         pushOut(h, X[0], X[B.chest], .20); pushOut(h, X[B.neck], X[B.head], .17);
-        if (pr > .02) { const ph = st.paddle * 6.283 + (s === 'L' ? 0 : Math.PI), pw = st.paddleOn ? 1 : 0, side = v[13].crossVectors(F, Up).multiplyScalar(-sd), hands = mx(-.22, -.05, sm(.72, 1, pr)); bs(c.hf + mx(.34, .62, sm(.72, 1, pr)) + pw * Math.cos(ph) * .42, 0, c.hu + hands + pw * (.02 + Math.sin(ph) * .26), v[14]).addScaledVector(side, .25 + pw * .06); h.lerp(v[14], sm(0, .6, pr)); }
+        if (pr > .02) { const ph = st.paddle * 6.283 + (s === 'L' ? 0 : Math.PI), pw = st.paddleOn ? 1 : 0, side = v[13].crossVectors(F, Up).multiplyScalar(-sd), hands = mx(-.22, -.05, sm(.72, 1, pr)); bs(c.hf + mx(.34, .62, sm(.72, 1, pr)) + pw * Math.cos(ph) * .42, 0, c.hu + hands + pw * (.02 - Math.sin(ph) * .26), v[14]).addScaledVector(side, .25 + pw * .06); h.lerp(v[14], sm(0, .6, pr)); }
         { const t = v[14].copy(h).sub(X[B.chest]).applyQuaternion(q1.copy(Rc).invert()); if (dt > 0 && A.on) { const g = v[13].copy(t).sub(A.loc).multiplyScalar(1 - Math.exp(-dt * 38)).clampLength(0, 8.5 * dt); A.loc.add(g); } else A.loc.copy(t); A.on = !st.fresh; h.copy(A.loc).applyQuaternion(Rc).add(X[B.chest]); } // no arm moves faster than muscle can take it
         // elbows hang down and behind the arm; overhead they open to the side
         { const up = sm(.15, .85, y); pole.copy(Co).multiplyScalar(mx(.45, 1, up)).addScaledVector(Cu, mx(-.62, -.12, up)).addScaledVector(Cf, mx(-.48, -.12, up)); if (pr > .3) pole.lerp(v[14].crossVectors(F, Up).multiplyScalar(-sd * .75).addScaledVector(Up, .8), sm(.3, .8, pr)); }
@@ -187,9 +197,9 @@ export function makeRider(shared) {
         // half the roll of the upper arm is taken up by the shoulder, so the sleeve doesn't wring
         const iD = B['delt' + s]; X[iD].copy(X[iA]); { const r0 = v[10].copy(REST[iF]).sub(REST[iA]).normalize().applyQuaternion(R[iC]), r1 = v[11].copy(X[iF]).sub(X[iA]).normalize(); q1.setFromUnitVectors(r0, r1).multiply(R[iC]); R[iD].copy(q1).slerp(R[iA], .45); }
         // palms turn to the water, the forearm sharing the twist
-        { const ax = v[10].copy(X[iH]).sub(X[iF]).normalize(), pn = v[11].copy(A.palm).applyQuaternion(R[iF]); pn.addScaledVector(ax, -pn.dot(ax)).normalize(); const w = v[12].copy(Ub).multiplyScalar(-1).addScaledVector(Hf, .25).addScaledVector(Ho, -.8 * sm(-.5, -.95, y)); if (c.fi > .3) w.copy(Hf).multiplyScalar(-1); if (!front && c.gr > .3) w.copy(T).multiplyScalar(-1).addScaledVector(Up, -.4); w.addScaledVector(ax, -w.dot(ax)); let tw = w.lengthSq() < .04 ? 0 : Math.atan2(v[13].crossVectors(pn, w).dot(ax), pn.dot(w)); tw = cl(tw, -1.25, 1.25) * (1 - .8 * pr); A.tw = dt > 0 ? A.tw + (tw - A.tw) * (1 - Math.exp(-dt * 9)) : tw; const iT = B['twst' + s]; childPos(iT); R[iT].setFromAxisAngle(ax, A.tw * .5).multiply(R[iF]); R[iH].setFromAxisAngle(ax, A.tw).multiply(R[iF]); }
+        { const ax = v[10].copy(X[iH]).sub(X[iF]).normalize(), pn = v[11].copy(A.palm).applyQuaternion(R[iF]); pn.addScaledVector(ax, -pn.dot(ax)).normalize(); const w = v[12].copy(Ub).multiplyScalar(-1).addScaledVector(Hf, .25).addScaledVector(Ho, -.8 * sm(-.5, -.95, y)); if (c.fi > .3) w.copy(Hf).multiplyScalar(-1); if (grip > .3) w.copy(T).multiplyScalar(front ? 1 : -1).addScaledVector(Up, -.4); w.addScaledVector(ax, -w.dot(ax)); let tw = w.lengthSq() < .04 ? 0 : Math.atan2(v[13].crossVectors(pn, w).dot(ax), pn.dot(w)); tw = cl(tw, -1.25, 1.25) * (1 - .8 * pr); A.tw = dt > 0 ? A.tw + (tw - A.tw) * (1 - Math.exp(-dt * 9)) : tw; const iT = B['twst' + s]; childPos(iT); R[iT].setFromAxisAngle(ax, A.tw * .5).multiply(R[iF]); R[iH].setFromAxisAngle(ax, A.tw).multiply(R[iF]); }
         // wrist and fingers give a little
-        const wr = cl(A.offV.dot(Ub) * -.10, -.4, .4) + .12 + .10 * wob(1.4, 2.6, sd * 3), fi = c.fi, gp = front ? 0 : c.gr, cu = .24 + .10 * wob(.9, 1.7, sd * 2); const bendF = (i, a, axv) => { childPos(i); R[i].copy(R[PAR[i]]).multiply(q1.setFromAxisAngle(axv, a)); }; R[iH].multiply(q1.setFromAxisAngle(A.curl, -wr * (1 - pr)));
+        const wr = cl(A.offV.dot(Ub) * -.10, -.4, .4) + .12 + .10 * wob(1.4, 2.6, sd * 3), fi = c.fi, gp = grip, cu = .24 + .10 * wob(.9, 1.7, sd * 2); const bendF = (i, a, axv) => { childPos(i); R[i].copy(R[PAR[i]]).multiply(q1.setFromAxisAngle(axv, a)); }; R[iH].multiply(q1.setFromAxisAngle(A.curl, -wr * (1 - pr)));
         bendF(B['fing' + s], mx(cu * .7, 1.35, Math.max(fi, gp * .8)), A.curl); bendF(B['fin2' + s], mx(cu * 1.2, 1.5, Math.max(fi, gp * .6)), A.curl); bendF(B['thum' + s], mx(.10, .5, fi), A.curl);
         // ---- legs: feet planted, knees over the toes, the back knee tucked in
         const iL = B['leg' + s], iK = B['shin' + s], iN = B['foot' + s], yaw = front ? .62 : .10 + .12 * c.kt, lift = front ? 0 : cl(c.hl, 0, 1.2) * .42 * stand, ff = front ? c.nf : c.tf;

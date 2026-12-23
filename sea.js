@@ -4,7 +4,7 @@ const o = {}, o2 = {}; const R = () => Math.random(), N = () => (R() + R() + R()
 export class Sea {
   constructor(g) { this.g = g; this.t = 40; this.xb = 0; this.speed = 7.6; this.acc = 0; this.x0 = 0; this.setSize(1); this.wind = 1; this.dens = 1; }
   // A bigger wave is the same wave seen by a smaller surfer, in slower time. k: metres to wave units; q: how fast the wave's clock runs.
-  setSize(z) { this.size = z; this.k = 1 / z; this.q = z < 1 ? Math.pow(z, -.25) : Math.pow(z, -.42); }
+  setSize(z) { this.g.setTone?.(z); this.size = z; this.k = 1 / z; this.q = z < 1 ? Math.pow(z, -.25) : Math.pow(z, -.42); }
   step(dt, viewX) {
     this.t += dt; this.xb += this.speed * dt; if (reef.end < 1e8) reef.fade = Math.min(1, reef.fade + dt / 7); const sp = this.g.spray, xb = this.xb; let k = this.acc += dt;
     const V = -0; // world-fixed particles: no drift along x
@@ -12,10 +12,12 @@ export class Sea {
     sp.step(dt, [0, .25, -C * 1.0 - 2.2 * this.wind], -2.6);
   }
   at(s, u, out) { const x = this.xb - s; const xw = x + wob(x); surf(xw, u, this.xb, out); return deepAt(xw) <= R(); } // false where the break has died in deep water, so nothing is thrown there
-  emitAll(sp, xb) {
+  emitAll(spr, xb) {
     const tip = M.TIP, ic = M.IC;
+    // drops and puffs keep closer to their own size than the wave does: finer beside a big one, fewer and coarser beside a small one
+    const z = this.size, fc = z > 1 ? Math.pow(z, -.42) : Math.pow(z, -.22), fs = z > 1 ? Math.pow(z, -.14) : Math.pow(z, -.12), hang = z > 1 ? Math.pow(z, .12) : Math.pow(z, .3), sp = this.out ||= {}; sp.emit = (x, y, zz, vx, vy, vz, life, s0, s1, al, dr, gr, st, cr) => { const f = cr ? fc : fs; spr.emit(x, y, zz, vx, vy, vz, life * hang, s0 * f, s1 * f, al, dr, gr, st, cr); };
     // droplets tearing off the throwing edge
-    const K = this.dens; for (let i = 0; i < 11 * K; i++) { const s = .5 + R() * 11.5; if (!this.at(s, tip - 3 + N() * 5, o)) continue; const f = (s - .5) / 11.5; sp.emit(o.x + N() * .15, o.y + N() * .06, o.z + .10 + R() * .12, N() * .4, -.4 - 3.4 * f + N() * .4, 1.5 + N() * .8, .3 + R() * .4, .05, .11 + R() * R() * .30, .7, .5, 9.8, 2.2, 1); }
+    const K = this.dens * (z > 1 ? Math.min(1.2, Math.pow(z, .1)) : Math.pow(z, .55)); for (let i = 0; i < 11 * K; i++) { const s = .5 + R() * 11.5; if (!this.at(s, tip - 3 + N() * 5, o)) continue; const f = (s - .5) / 11.5; sp.emit(o.x + N() * .15, o.y + N() * .06, o.z + .10 + R() * .12, N() * .4, -.4 - 3.4 * f + N() * .4, 1.5 + N() * .8, .3 + R() * .4, .05, .11 + R() * R() * .30, .7, .5, 9.8, 2.2, 1); }
     for (let i = 0; i < 9 * K; i++) { const s = -1.5 + R() * 13; if (!this.at(s, tip - 6 + N() * 7, o)) continue; const f = Math.max(0, (s + 1.5) / 13); sp.emit(o.x + N() * .2, o.y + .03, o.z + N() * .12, N() * .4, .5 - 2.6 * f + N() * .5, .8 * f + N() * .5, .35 + R() * .45, .14, .4 + R() * .6, .33, .9, 7.5, 1, R() < .35); }
     // feathering crest, blown back over the top by the offshore wind
     for (let i = 0; i < 18 * K; i++) { const s = -9 + R() * 28; if (!this.at(s, ic + 8 + R() * 22, o)) continue; const a = Math.min(1, (s + 10) / 7); sp.emit(o.x, o.y + .02, o.z, N() * .4, 1.6 + R() * 1.9, -.6 - R() * 1.8, .7 + R() * 1.0, .14, .8 + R() * 1.3, .33 * a * this.wind, 1.6, 3.0, .5, R() < .3); }
