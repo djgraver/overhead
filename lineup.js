@@ -13,9 +13,12 @@ const WAVES = /* glsl */`
 uniform vec4 uW[${NW}]; uniform sampler2D tFoam;   // crest z, height, seed, chosen
 float reef(float x){ return ${REEF.toFixed(1)}+${(SLOPE * KNEE).toFixed(3)}*log(1.+exp(min(30.,(x+24.)/${KNEE.toFixed(1)}))); }
 float bend(float x){ float a=max(x-6.,0.),b=max(-x-26.,0.); return -.0016*a*a/(1.+a*.006)-.0011*b*b/(1.+b*.006); }
+// the reef ends on the right: past it the water is deep, a wave stops breaking and runs on as a swell
+float deepX(vec2 p){ return smoothstep(34.,62.,p.x+3.*sin(p.y*.09)); }
 // one crest at a point: height and its slope toward shore. d: metres in front of the crest, b: metres since it started to break
 float crest(vec4 w,vec2 p,out float d,out float b,out float dh){ float x=p.x; float zc=w.x+bend(x)+.9*sin(x*.043+w.z)+.45*sin(x*.117+w.z*1.7); d=p.y-zc; b=zc-reef(x)+(w.y-3.9)*4.+1.6*sin(x*.21+w.z*3.)+.9*sin(x*.53+w.z);
-  float near=smoothstep(-95.,-2.,b), br=smoothstep(1.,9.,b); float wf=mix(mix(12.5,3.7,near*near*(1.6-.6*near)),2.6,br), wb=mix(mix(19.,12.5,near),8.,br); float A=w.y*mix(.55,1.,smoothstep(-150.,-3.,b))*mix(1.,.46,smoothstep(3.,26.,b))*(1.-.55*smoothstep(35.,190.,abs(x-10.)));
+  float dp=deepX(p); b=mix(b,min(b,-7.),dp);
+  float near=smoothstep(-95.,-2.,b), br=smoothstep(1.,9.,b); float wf=mix(mix(12.5,3.7,near*near*(1.6-.6*near)),2.6,br), wb=mix(mix(19.,12.5,near),8.,br); float A=w.y*(1.-.45*dp)*mix(.55,1.,smoothstep(-150.,-3.,b))*mix(1.,.46,smoothstep(3.,26.,b))*(1.-.55*smoothstep(35.,190.,abs(x-10.)));
   float k=d>0.?wf:wb, t=exp(-2.*min(abs(d)/k,20.)), s2=4.*t/((1.+t)*(1.+t)), th=(1.-t)/(1.+t)*sign(d); dh=-2.*A/k*th*s2; return A*s2; }
 `;
 const VERT = /* glsl */`precision highp float; in vec3 position; uniform mat4 projectionMatrix,viewMatrix; out vec3 vP; ${WAVES}
@@ -27,7 +30,7 @@ void main(){
   float n1=texture(tFoam,p/41.+.3).b, n2=texture(tFoam,p/13.+.7).b, n3=texture(tFoam,p/4.7).b; float rag=(n2-.5)*1.4+(n3-.5)*1.2;
   float gz=0.,gx=0.,cov=0.,bore=0.,lip=0.,plume=0.,shade=0.,glow=0.,ring=0.,edge=0.; 
   for(int i=0;i<${NW};i++){ vec4 w=uW[i]; if(w.y<.1) continue; float d,b,dh; float h=crest(w,p,d,b,dh); gz+=dh; gx-=dh*(bend(p.x+.5)-bend(p.x-.5)+.039*cos(p.x*.043+w.z)+.053*cos(p.x*.117+w.z*1.7));
-    float z0=p.y-reef(p.x)+(w.y-3.9)*4.; // had it broken when it went over this spot?
+    float z0=mix(p.y-reef(p.x)+(w.y-3.9)*4.,-20.,deepX(p)); // had it broken when it went over this spot?
     if(d<2.){ float q=min(d+3.,0.)+(n1-.5)*9.; cov=max(cov,smoothstep(-2.,6.,z0+rag*5.)*(.58*exp(min(q,0.)/6.5)+.42*exp(min(q,0.)/42.))*smoothstep(150.,60.,p.y-reef(p.x))); }
     d+=((n1-.5)*6.+1.3*sin(p.x*.33+w.z*5.+3.*n1))*smoothstep(5.,16.,b); float br=smoothstep(2.5,8.5,b+rag*2.5), life=mix(1.,.55,smoothstep(20.,95.,b)); float bf=smoothstep(5.0,2.4,d+rag*3.2)*smoothstep(-7.5*life,-.5,d+rag*5.5)*br; bore=max(bore,bf*mix(1.,.82,smoothstep(30.,110.,b))); edge=max(edge,br*smoothstep(4.6,2.6,d+rag*2.6)*smoothstep(.2,2.6,d));
     float thr=smoothstep(-3.5,1.5,b+rag)*smoothstep(12.,6.,b); lip=max(lip,thr*smoothstep(.55,.05,abs(d-mix(.4,2.3,smoothstep(0.,7.,b)))-mix(.12,1.35,smoothstep(-1.,6.,b))+rag*.35));
@@ -40,7 +43,7 @@ void main(){
   float ds=1.-.55*smoothstep(90.,330.,dist); vec2 dh2=slope(p+vec2(.4,.7)*uTime,47.)*.09+slope(p*mat2(.8,.6,-.6,.8)+vec2(-.3,.5)*uTime,17.)*.12+slope(p*mat2(.92,-.39,.39,.92)+vec2(.1,-.3)*uTime,6.3)*.12; dh2*=ds*mix(.7,1.3,n1);
   vec3 Ng=normalize(vec3(-gx,1.,-gz)), N=normalize(vec3(-gx-dh2.x,1.,-gz-dh2.y));
   // colour of the water over reef, sand and depth
-  float ins=smoothstep(-75.,55.,p.y-reef(p.x)*.55), rock=smoothstep(.34,.68,texture(tFoam,p/173.+.13).b*.62+texture(tFoam,p*mat2(.8,.6,-.6,.8)/47.+.5).b*.38+(n3-.5)*.10);
+  float dpx=deepX(p), ins=smoothstep(-75.,55.,p.y-reef(p.x)*.55)*(1.-.75*dpx), rock=smoothstep(.34,.68,texture(tFoam,p/173.+.13).b*.62+texture(tFoam,p*mat2(.8,.6,-.6,.8)/47.+.5).b*.38+(n3-.5)*.10);
   vec3 L0=uSun; float nl=max(dot(N,L0),0.); vec3 sun=uSunCol*uSunI; vec3 deep=uDeep*vec3(.55,.92,1.30), shal=uScat*vec3(.50,1.0,1.18);
   vec3 body=mix(deep,shal,clamp(.13+.50*ins+.10*(n1-.5),0.,1.)); body=mix(body,uScat*vec3(1.35,1.65,1.42),(1.-rock)*smoothstep(.35,1.,ins)*.44); body*=1.-.40*rock*smoothstep(.1,.8,ins);
   vec3 col=body*(uAmb*1.15+sun*.24*(.55+.6*nl));

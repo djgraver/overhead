@@ -4,7 +4,7 @@ import { Sea } from './sea.js';
 import { Player, Bot, PACE } from './player.js';
 import { makeRider } from './surfer.js';
 import { makeTrail } from './trail.js';
-import { surf, M, C } from './wave.js';
+import { surf, M, C, reef, deepAt } from './wave.js';
 import { SKIES } from './sky.js';
 import { Sound } from './sound.js';
 import { Swell, FACE, LOW, HIGH } from './swell.js';
@@ -20,9 +20,9 @@ const inp = { x: 0, y: 0, stall: false, go: false }, keys = {}; const CAMS = ['S
 // ---------- wave character -------------------------------------------------------------
 function startWave(attract, h = FACE) {
   seaPart(false);
-  game.seed = attract ? 3 : (Math.random() * 1000) | 0; sea.setSize(h / FACE); rider.k = sea.k; sea.t = 40 + game.seed; sea.xb = 0; game.run = 0; sea.speed = 7.0 * PACE; for (let i = 0; i < 40; i++) sea.step(1 / 40); player.stance = rider.st.stance = game.stance; player.reset(attract); game.tricks = []; game.pts = 0; game.shown = 0; game.after = 0; game.tubeT = 0; bot = new Bot(1); camInit = true; game.dive = 0; game.wet = 0; rider.st.weights = { prone: 1 }; rider.pose(0); rider.st.flail = 0; rider.st.fresh = true;
+  game.seed = attract ? 3 : (Math.random() * 1000) | 0; sea.setSize(h / FACE); rider.k = sea.k; sea.t = 40 + game.seed; sea.xb = 0; reef.end = 1e9; reef.fade = 0; game.len = attract ? 40 : 28 + 12 * Math.random() + 1.6 * (h - LOW); game.run = 0; sea.speed = 7.0 * PACE; for (let i = 0; i < 40; i++) sea.step(1 / 40); player.stance = rider.st.stance = game.stance; player.reset(attract); game.tricks = []; game.pts = 0; game.shown = 0; game.after = 0; game.tubeT = 0; bot = new Bot(1); camInit = true; game.dive = 0; game.wet = 0; rider.st.weights = { prone: 1 }; rider.pose(0); rider.st.flail = 0; rider.st.fresh = true;
 }
-function peel(t) { const k = game.seed; const a = 7.05 + .7 * Math.sin(t * .23 + k) + .4 * Math.sin(t * .61 + k * 2.1) + Math.max(0, player.barrelT - 4) * .6; return PACE * (player.mode === 'paddle' ? 6.6 : a + ss(game.len, game.len + 6, t) * 3.2); }
+function peel(t) { const k = game.seed; const a = 7.05 + .7 * Math.sin(t * .23 + k) + .4 * Math.sin(t * .61 + k * 2.1) + Math.max(0, player.barrelT - 4) * .6; return PACE * (player.mode === 'paddle' ? 6.6 : a); }
 
 // ---------- drawing the rider into the scene -------------------------------------------
 const pq = new THREE.Vector3(), hv = new THREE.Vector3(), wv = new THREE.Vector3(), rq = new THREE.Quaternion(), rq2 = new THREE.Quaternion(), re = new THREE.Euler();
@@ -70,12 +70,12 @@ function waterY(x, z) { return player.topAt(x, z).y; }
 function camera(dt) {
   const p = player, P = p.P, port = innerHeight > innerWidth, f = port ? 1.32 : 1; let k = 4.2, fov = 42; upT.set(0, 1, 0); const mode = game.state === 'attract' || game.state === 'how' ? -1 : game.cam, tube = ss(.05, .95, p.barrel);
   const hx = P.x, hy = P.y, hz = P.z, k1 = sea.k, D = (mode < 0 ? 1 : game.far) * Math.sqrt(k1); // on a big wave the camera stands a little further off, but the wave still towers
-  if (mode === -1) { const T = game.time * .1; const w = Math.floor(game.time / 9) % 3; if (w === 0) { tp.set(hx + 11, Math.max(hy, 0) + .8, hz + 11.5); tt.set(hx - 1.2, .55, hz - .4); fov = 40; } else if (w === 1) { tp.set(hx + 2 + Math.sin(T) * 2, 1.5, hz + 17); tt.set(hx - 1.5, .55, 0); fov = 36; } else { tp.set(hx - 8, hy + 2.1, hz + 3.9); tt.set(hx + 5, hy + .5, hz + .4); fov = 58; } if (w !== game.lastW) { camInit = true; game.lastW = w; } k = 3; }
+  if (mode === -1) { const T = game.time * .1; const w = Math.floor(game.time / 9) % 3; if (w === 0) { tp.set(hx + 11, hy * .5 + 1.0, hz + 11.5); tt.set(hx - 1.2, 2.0, hz - .4); fov = 40; } else if (w === 1) { tp.set(hx + 2 + Math.sin(T) * 2, 2.0, hz + 17); tt.set(hx - 1.5, 2.1, 0); fov = 36; } else { tp.set(hx - 8, hy + 2.1, hz + 3.9); tt.set(hx + 5, hy + .5, hz + .4); fov = 58; } if (w !== game.lastW) { camInit = true; game.lastW = w; } k = 3; }
   else if (mode === 0) { // shoreline: broad on to the wave, sliding ahead to look into the barrel
-    tp.set(hx + mix(7.5, 14.5, tube) * D, mix(Math.max(2.1, hy * .1 + 2.15 + 1.5 * D) + (f - 1) * 3.2 * D, hy + .4 + .8 * D + (f - 1), tube), hz + mix(25, 13.6, tube) * f * D); tt.set(hx + mix(.6, -1.4, tube), mix(hy * .14 + .9, hy + .5, tube), hz * .6 - mix(.3, -.2, tube)); fov = mix(47, 50, tube); k = 3.4; }
+    tp.set(hx + mix(7.5, 14.5, tube) * D, mix(hy * .1 + 1.7 + 1.65 * D + (f - 1) * 3.2 * D, hy + .4 + .8 * D + (f - 1), tube), hz + mix(25, 13.6, tube) * f * D); tt.set(hx + mix(.6, -1.4, tube), mix(hy * .14 + 1.45, hy + .5, tube), hz * .6 - mix(.3, -.2, tube)); fov = mix(47, 50, tube); k = 3.4; }
   else if (mode === 1) { // follows from behind: above and outside the wave, and down into the air pocket when the lip comes over
     const room = clamp(12.4 - p.s, 2.6, 20), d = Math.min(mix(15.5, 6.2, tube) * D, room), air = p.mode === 'air' || p.mode === 'wipe', lift = ss(5, 13, d) * (1 - tube); if (air) tp.set(hx - 13 * D, hy + 3.0 * D, hz + 5.5 * D); else { const uu = Math.min(p.u + mix(10, 5, tube), M.IT + 6), a = surf(hx - d, uu, sea.xb, {}), b = surf(hx - d, uu + 1, sea.xb, {}), c = surf(hx - d, uu - 1, sea.xb, {}); let ny = b.z - c.z, nz = -(b.y - c.y); const l = Math.hypot(ny, nz) || 1; const off = mix(2.5, 1.1, ss(0, 5, p.s)); tp.set(hx - d, a.y + ny / l * off + .15 + 1.6 * lift * D, a.z + nz / l * off + 3.6 * lift * D); } tt.set(hx + 6, hy + .55 * k1, hz + mix(.2, .6, tube)); fov = 60 + p.v * .7; k = 7; upT.set(0, 1, 0).addScaledVector(p.up || up, .22 * (1 - .7 * lift)); }
-  else if (mode === 4) { tp.set(hx + 32 * D, 1.1 + 1.1 * D, hz + 21 * f * D); tt.set(hx - 1.5, .4, hz * .5); fov = 34; k = 4; }
+  else if (mode === 4) { tp.set(hx + 32 * D, 1.1 + 1.1 * D, hz + 21 * f * D); tt.set(hx - 1.5, 1.7, hz * .5); fov = 34; k = 4; }
   else if (mode === 3) { const n = mix(1, Math.min(1.5, game.far), .7) * k1; tp.copy(P).addScaledVector(p.dir, 3.5 * n).addScaledVector(p.up || up, 1.25 * n); tt.copy(P).addScaledVector(p.dir, -.6 * k1).addScaledVector(p.up || up, .62 * k1); fov = 80; k = 24; upT.lerp(p.up || up, .5); }
   else { const h = rider.X[rider.B.head]; tp.copy(h).addScaledVector(p.dir, .10 * k1).addScaledVector(p.up || up, .10 * k1).addScaledVector(p.N, Math.max(0, .42 - p.gap) * .8 * k1); tt.copy(h).addScaledVector(p.dir, 5).add(pq.set(0, -1.7, 0)); fov = 88; k = 26; upT.lerp(p.up || up, .4); }
   if (mode >= 1 && mode <= 3 && p.mode !== 'wipe') { const c = p.gapTo(tp, 30), need = (mode === 2 ? .28 : .42) * Math.min(1, k1); if (c.r < need) { tp.y += c.ny * (need - c.r); tp.z += c.nz * (need - c.r); } } // never put the lens under water
@@ -109,11 +109,13 @@ function tick(dt, auto) {
   poseRider(dt, I); boardSpray(wt); trail.update(p.trail, sea, 0);
   for (const e of p.events) { if (e.name === 'wipe') { shake = .22; sound.crash(); } else if (e.pts) { game.tricks.push(e); if (game.state === 'ride') callout(e); } } p.events.length = 0;
   // judges: big, varied, critical surfing adds up toward ten
-  let sum = 0; const seen = {}; for (const e of game.tricks) { const k = e.name.split(' ')[0]; seen[k] = (seen[k] || 0) + 1; sum += e.pts / (1 + .45 * (seen[k] - 1)); } const vary = 1 + .07 * Math.min(5, Object.keys(seen).length - 1); const live = p.barrelT > .8 ? 1.4 + 2 * p.barrelT : 0; const big = .86 + .32 * ss(LOW, HIGH, sea.size * FACE); game.pts = 10 * (1 - Math.exp(-(sum * vary + live) * big / 7.2)); game.tubeT = Math.max(game.tubeT || 0, p.barrelT); const closed = p.mode === 'wipe' && game.run > game.len + 1; if (closed) p.why = 'Rode it until it closed out'; else if (p.mode === 'wipe') game.pts *= .93;
+  let sum = 0; const seen = {}; for (const e of game.tricks) { const k = e.name.split(' ')[0]; seen[k] = (seen[k] || 0) + 1; sum += e.pts / (1 + .45 * (seen[k] - 1)); } const vary = 1 + .07 * Math.min(5, Object.keys(seen).length - 1); const live = p.barrelT > .8 ? 1.4 + 2 * p.barrelT : 0; const big = .86 + .32 * ss(LOW, HIGH, sea.size * FACE); game.pts = 10 * (1 - Math.exp(-(sum * vary + live) * big / 6)); game.tubeT = Math.max(game.tubeT || 0, p.barrelT); if (p.mode === 'wipe') game.pts *= .93;
   if (p.barrel > .6) shake = Math.max(shake, .008 + .02 * ss(9, 13, p.s)); const wetT = p.mode === 'wipe' ? 1 : 0; game.wet = mix(game.wet || 0, wetT, 1 - Math.exp(-dt * (wetT > (game.wet || 0) ? 2.2 : .55))); g.fin.wet.value = game.state === 'attract' || game.state === 'how' ? 0 : game.wet; g.fin.flow.value = game.time;
   g.fin.fade.value = p.mode === 'wipe' ? ss(.9, 1.6, p.fallT) * .96 : p.mode === 'exit' ? ss(2.2, 3.4, p.fallT) * .0 : Math.max(0, g.fin.fade.value - dt * 1.4);
-  if (game.state === 'ride') { if (game.run > game.len + 5 && p.mode === 'ride' && p.s < 2) p.finish('Rode it to the end'); if ((p.mode === 'wipe' && p.fallT > 2) || (p.mode === 'exit' && p.fallT > 2.6)) endWave(); }
-  if ((game.state === 'attract' || game.state === 'how') && (p.mode === 'wipe' || p.mode === 'exit') && p.fallT > .4) startWave(true);
+  if (game.run > game.len && reef.end > 1e8) reef.end = Math.max(sea.xb + 12, p.x + 14); /* the reef runs out just ahead: past here the sea is deep and the wave stops breaking */
+  if (p.mode === 'ride' && deepAt(p.x) > .985) p.finish('Rode it to the end');
+  if (game.state === 'ride') { if ((p.mode === 'wipe' && p.fallT > 2) || (p.mode === 'exit' && p.fallT > 3)) endWave(); }
+  if ((game.state === 'attract' || game.state === 'how') && (p.mode === 'wipe' && p.fallT > .4 || p.mode === 'exit' && p.fallT > 2.4)) startWave(true);
   camera(dt); sound.update(p, game.state === 'ride'); }
 function draw() { if (game.state !== 'lineup') sea.uniforms(); g.camera.updateMatrixWorld(); g.spray.upload(g.camera.position, 0); g.render(); }
 

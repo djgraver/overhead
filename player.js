@@ -1,6 +1,6 @@
 // Riding: a point on the moving wave face, steered by heading, driven by gravity and the push of the pocket.
 import * as THREE from './three.module.min.js';
-import { surf, M, C, NU, NR, A, wob } from './wave.js';
+import { surf, M, C, FLOW, NU, NR, A, wob } from './wave.js';
 import { B64 } from './wave-data.js';
 const V = () => new THREE.Vector3(), clamp = (x, a, b) => x < a ? a : x > b ? b : x, mix = (a, b, t) => a + (b - a) * t, ss = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 const h2 = new Uint16Array(Uint8Array.from(atob(B64), c => c.charCodeAt(0)).buffer); const half = h => { const s = h & 32768 ? -1 : 1, e = (h >> 10) & 31, f = h & 1023; return e ? s * Math.pow(2, e - 15) * (1 + f / 1024) : s * f / 16777216; };
@@ -73,7 +73,7 @@ export class Player {
     if (this.N.y < .06 && this.u < INN + 12) { this.u += (6 + 40 * (.06 - this.N.y)) * dt / Math.max(this.mu, .02) * .05; this.u = Math.min(this.u, INN + 14); this.solve(); this.lipT = Math.max(this.lipT, .12); }
     this.vel.copy(this.ex).multiplyScalar(this.v * Math.cos(this.th)).addScaledVector(this.eu, this.v * Math.sin(this.th));
     this.orient(dt); this.judge(dt); this.dangers(dt, dive);
-    this.trailT = (this.trailT || 0) + dt; if (this.trailT > .0225) { this.trailT = 0; const back = .74 * S.k, tx = this.x - back * Math.cos(this.th) * this.ex.x; surf(tx, this.u + back * Math.sin(this.th) / this.mu, S.xb, a); this.trail.push({ x: tx, b: a.label + C * (S.ts ?? S.t), w: (.11 + .08 * Math.min(2, Math.abs(this.om))) * S.k, t: S.ts ?? S.t, a: (.55 + .3 * Math.min(1, Math.abs(this.om))) * ss(.05, .7, this.popped), dx: -Math.sin(this.th), db: 1 }); if (this.trail.length > 130) this.trail.shift(); }
+    this.trailT = (this.trailT || 0) + dt; if (this.trailT > .0225) { this.trailT = 0; const back = .74 * S.k, tx = this.x - back * Math.cos(this.th) * this.ex.x; surf(tx, this.u + back * Math.sin(this.th) / this.mu, S.xb, a); this.trail.push({ x: tx, b: a.label + FLOW * (S.ts ?? S.t), w: (.11 + .08 * Math.min(2, Math.abs(this.om))) * S.k, t: S.ts ?? S.t, a: (.55 + .3 * Math.min(1, Math.abs(this.om))) * ss(.05, .7, this.popped), dx: -Math.sin(this.th), db: 1 }); if (this.trail.length > 130) this.trail.shift(); }
   }
   dangers(dt, dive) {
     const S = this.sea, s = this.s, dz = this.tipZ - this.P.z, under = dz > .15 && this.u > INN - 30 && s > 2.2 && this.tipY > this.yT + .15 || (dz > .15 && s > 9 && s < 13.6); const was = this.barrel;
