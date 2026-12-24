@@ -1,0 +1,5 @@
+[
+	{"sky": "morning", "spray": false, "cam": [8, 3.2, 25, 4, 1.8, 0, 47], "out": "user://shot1.png"},
+	{"sky": "evening", "spray": false, "cam": [30, 2.2, 20, 12, 1.7, 0, 40], "out": "user://shot2.png"},
+	{"sky": "overcast", "spray": true, "cam": [24, 2.0, 13, 8, 2, 0, 50], "out": "user://shot3.png"}
+]

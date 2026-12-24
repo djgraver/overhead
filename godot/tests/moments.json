@@ -1,0 +1,20 @@
+[
+	{"n": "a", "h": 3.9, "cam": 0, "sky": "morning", "t": 6, "st": -1},
+	{"n": "b", "h": 3.9, "cam": 0, "sky": "evening", "t": 14, "st": 1},
+	{"n": "c", "h": 3.9, "cam": 1, "sky": "overcast", "t": 9, "st": -1},
+	{"n": "d", "h": 3.9, "cam": 1, "sky": "morning", "t": 15, "st": 1},
+	{"n": "e", "h": 5.5, "cam": 2, "sky": "morning", "t": 8, "st": -1},
+	{"n": "f", "h": 3.9, "cam": 3, "sky": "evening", "t": 10, "st": -1},
+	{"n": "g", "h": 2.6, "cam": 3, "sky": "morning", "t": 14.5, "st": 1},
+	{"n": "h", "h": 1.0, "cam": 0, "sky": "morning", "t": 8, "st": -1},
+	{"n": "i", "h": 40, "cam": 0, "sky": "overcast", "t": 16, "st": -1},
+	{"n": "j", "h": 20, "cam": 1, "sky": "evening", "t": 14, "st": 1},
+	{"n": "k", "h": 10, "cam": 4, "sky": "morning", "t": 10, "st": -1},
+	{"n": "l", "h": 1.5, "cam": 2, "sky": "evening", "t": 7, "st": 1},
+	{"n": "m", "lineup": 1, "avg": 3.5, "sky": "morning"},
+	{"n": "n", "lineup": 1, "avg": 1, "sky": "evening"},
+	{"n": "o", "lineup": 1, "avg": 40, "sky": "overcast"},
+	{"n": "p", "title": 1, "sky": "morning", "t": 3},
+	{"n": "q", "title": 1, "sky": "evening", "t": 12},
+	{"n": "r", "title": 1, "sky": "overcast", "t": 21}
+]

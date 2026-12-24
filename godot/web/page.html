@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Overhead in Godot</title>
+<meta name="claude:search" content="A realistic 3D surfing game, made with the Godot engine. Look down on the line-up, pick a wave from the set, paddle in and ride it: carve turns, launch airs and get tubed. Compete over three waves or just surf waves from 1 to 40 metres. Photographic water, foam and spray in three kinds of light. Plays with mouse, touch, keyboard or gamepad. Also: surf simulator, wave riding game, barrel riding.">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<style>
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none;background:#5d8f94;touch-action:none}
+canvas{display:block;outline:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+#load{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:18px;padding:0 28px;background:#5d8f94;color:#fff;text-align:center;font:700 20px/1.4 "Helvetica Neue",Arial,sans-serif}
+#bar{width:220px;height:3px;background:rgba(255,255,255,.4)}
+#bar i{display:block;height:100%;width:0;background:#ff6a1f}
+</style>
+$GODOT_HEAD_INCLUDE
+</head>
+<body>
+<canvas id="canvas" aria-label="Surfing game view"></canvas>
+<div id="load" role="status"><div id="words">Waiting for a set…</div><div id="bar"><i></i></div></div>
+<script src="$GODOT_URL"></script>
+<script>
+{
+  // Where the game's data comes from. Empty: the .pck file that Godot exports. tools/page.mjs turns that file into lines of
+  // text for hosts that will not serve it, and fills this in.
+  const DATA = '';
+  const config = $GODOT_CONFIG, pack = config.executable + '.pck';
+  const load = document.getElementById('load'), words = document.getElementById('words'), bar = document.getElementById('bar');
+  const stop = text => { words.textContent = text; bar.remove(); };
+  const came = { engine: 0, data: 0 }, all = Object.values(config.fileSizes).reduce((a, b) => a + b, 0);
+  const show = () => { bar.firstElementChild.style.width = Math.min(100, 100 * (came.engine + came.data) / all) + '%'; };
+
+  // An array of base64 strings, one to a line.
+  async function read(file) {
+    const answer = await fetch(file); if (!answer.ok) throw new Error(file + ': ' + answer.status);
+    const text = new TextDecoder(), parts = [], from = answer.body.getReader();
+    for (;;) { const { done, value } = await from.read(); if (done) break; parts.push(text.decode(value, { stream: true })); came.data += value.length * .75; show(); }
+    const lines = JSON.parse(parts.join('')).map(atob), bytes = new Uint8Array(lines.reduce((n, l) => n + l.length, 0)); let at = 0;
+    for (const l of lines) for (let i = 0; i < l.length; i++) bytes[at++] = l.charCodeAt(i);
+    return bytes.buffer;
+  }
+
+  document.getElementById('canvas').addEventListener('webglcontextlost', () => { document.body.append(load); stop('The graphics stopped. Reload the page to keep surfing.'); });
+  addEventListener('contextmenu', e => e.preventDefault());
+  if (Engine.getMissingFeatures({ threads: $GODOT_THREADS_ENABLED }).length) stop('This device could not start the 3D graphics (WebGL 2 is needed). Try another browser.');
+  else {
+    const engine = new Engine({ ...config, onProgress: now => { came.engine = now; show(); } });
+    (DATA
+      ? Promise.all([engine.init(config.executable), read(DATA).then(data => engine.preloadFile(data, pack))]).then(() => engine.start({ args: ['--main-pack', pack] }))
+      : engine.startGame()
+    ).then(() => load.remove(), e => { console.error(e); stop('The game could not start here. Try reloading the page, or another browser.'); });
+  }
+}
+</script>
+</body>
+</html>

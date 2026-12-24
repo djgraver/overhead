@@ -1,0 +1,4 @@
+# Godot makes these again by itself
+.godot/
+# finished games go here
+build/
