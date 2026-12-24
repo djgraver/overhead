@@ -13,7 +13,7 @@ export class Player {
   constructor(sea) { this.sea = sea; this.P = V(); this.N = V(); this.dir = V(); this.ex = V(); this.eu = V(); this.vel = V(); this.q = new THREE.Quaternion(); this.trail = []; this.events = []; this.stance = -1; this.reset(); }
   // A wave starts in the water in front of it: prone, well down the line from where it is breaking. late: already being lifted
   reset(late) {
-    const xs = this.sea.xb + (late ? 15 : 41); Object.assign(this, { mode: 'paddle', t: 0, x: xs + wob(xs), u: IT + 90, z0: late ? 4.6 : 11.4, lift: 0, th: -1.5, om: 0, v: 1.5, roll: 0, s: 0, h: 1, barrel: 0, barrelT: 0, depth: 0, lipT: 0, spin: 0, yaw: 0, set: 0, room: 1, gap: 9, airT: 0, fallT: 0, foamT: 0, stall: 0, sink: 0, popped: 0, sw: null, back: 0, backA: 0, wet: 0, open: 1, sunVis: 1, why: '', runT: 0, armed: true, high: 0, strain: 0, edge: 0, bog: 0, cutDone: false, wish: 0, go: 0, roomUp: 1, roomDown: 1 });
+    const xs = this.sea.xb + (late ? 15 : 41); Object.assign(this, { mode: 'paddle', t: 0, x: xs + wob(xs), u: IT + 90, z0: late ? 4.6 : 11.4, lift: 0, th: -1.5, om: 0, v: 1.5, roll: 0, s: 0, h: 1, barrel: 0, barrelT: 0, depth: 0, lipT: 0, spin: 0, yaw: 0, set: 0, room: 1, gap: 9, airT: 0, fallT: 0, foamT: 0, stall: 0, sink: 0, popped: 0, sw: null, backA: 0, out: false, aft: false, wet: 0, open: 1, sunVis: 1, why: '', runT: 0, armed: true, high: 0, strain: 0, edge: 0, bog: 0, wish: 0, go: 0, roomUp: 1, roomDown: 1 });
     this.trail.length = 0; this.sep = null; this.u = this.frontAt(this.z0); this.solve(); this.orient(1);
   }
   solve() {
@@ -41,47 +41,50 @@ export class Player {
   holds() {
     const xb = this.sea.xb, x = this.x, lim = mix(mix(.20, .28, ss(-5, -1, this.s)), .12, ss(.5, 3, this.s)); let lo = TIP + 11, hi = IT; for (let i = 0; i < 9; i++) { const m = (lo + hi) / 2; surf(x, m, xb, a); surf(x, m + 1, xb, b); surf(x, m - 1, xb, c); const ty = c.y - b.y, tz = c.z - b.z; if (-tz / (Math.hypot(ty, tz) || 1) > lim && a.y < this.yT + .87 * (this.yC - this.yT)) hi = m; else lo = m; }
     surf(x, hi, xb, a); this.roomUp = Math.hypot(a.y - this.P.y, a.z - this.P.z) * (this.u > hi ? 1 : -1); const ub = IT + 5; surf(x, ub, xb, a); this.roomDown = Math.hypot(a.y - this.P.y, a.z - this.P.z) * (this.u < ub ? 1 : -1); }
-  // The rider goes where he is pointed. inp.x: -1 brakes hard, 0 keeps pace with the curl, 1 is flat out.
-  // inp.rise: how many metres up (or down) the face to go from here; keys and sticks give inp.y instead.
+  // The nose follows the pointer. inp.ahead and inp.rise: how many metres down the line (behind him: negative) and up the face it is.
+  // The board swings toward it at one steady rate, faster with inp.hard, all the way round and for as long as it is asked to.
+  // inp.x: pace, 0 keeps up with the curl, 1 is flat out. inp.stall: weight on the tail.
   ride(dt, inp) {
-    const S = this.sea; this.popped += dt; this.runT += dt; let go = clamp(inp.stall ? -1 : inp.x, -1, 1), rise = clamp(inp.rise ?? inp.y * 2.6, -6, 6);
-    const ey = this.eu.y, s = this.s, early = this.popped < .38; if (early) { go = Math.max(go, .2); rise = -1.4; }
-    let slow = ss(.12, .85, -go); this.holds(); const top = this.roomUp, bot = this.roomDown;
+    const S = this.sea; this.popped += dt; this.runT += dt; if (this.th > 2.4) this.wind(-2 * Math.PI); else if (this.th < -3.95) this.wind(2 * Math.PI);
+    const ey = this.eu.y, s = this.s, early = this.popped < .38, onward = Math.cos(this.th) > -.1; let go = clamp(inp.x, -1, 1), ahead = inp.ahead ?? inp.x * 4.5, rise = clamp(inp.rise ?? inp.y * 4.5, -8, 8); if (early) { go = Math.max(go, .2); ahead = 2; rise = -1.4; }
+    // Pointing behind him turns him round. Only close to the curl is there no room for that: there his weight goes back and he waits for the lip.
+    const lean = .3 + .15 * Math.abs(rise); let behind = this.aft = (ahead || rise ? ahead < (this.aft ? lean : -lean) : false) && !early, slow = inp.stall ? 1 : 0; if (behind && onward && s > -2.5) { slow = Math.max(slow, clamp(-ahead / 2.5, 0, 1)); behind = false; ahead = 2; } else if (behind) slow = 0; else slow = Math.max(slow, -go); go = slow ? -slow : behind ? 0 : go;
+    this.holds(); const top = this.roomUp, bot = this.roomDown;
     // the lip is there to be hit once for every time the rider comes down for speed; otherwise pointing high holds a high line
     if (this.h < .5 || rise < .15) this.armed = true; const attack = this.armed && !early && rise > top + (s > 2.2 ? 1.3 : .55), dive = rise < -bot - 2.4 && go > -.4 && this.h > .07; this.high = this.h > .74 ? .9 : Math.max(0, (this.high || 0) - dt);
-    const lead = attack ? .95 + 1.5 * Math.max(0, go) : 1.2 + 1.5 * Math.max(0, go); let to = attack ? rise : clamp(rise, dive ? -9 : -bot, top); to -= this.v * Math.sin(this.th) * .11; if (!dive) to = Math.max(to, -bot - Math.min(0, this.v * Math.sin(this.th)) * .22); // starts the bottom turn before the bottom
-    let td = clamp(Math.atan2(to, lead), -1.32, 1.36) * (attack ? 1 : 1 - .3 * slow);
-    // Pulled well behind him (inp.cut) with some open wave to spare: carve all the way round until the nose points back at the curl, then,
-    // before the whitewater, swing round again and go. Once for each pull. back: 1 going round, 2 coming out of it.
-    if (inp.cut && !this.cutDone && s < -4.2 && !early) { this.back = 1; this.cutDone = true; } if (!inp.cut) this.cutDone = false;
-    if (this.back === 1 && (s > mix(-1.6, -3.6, ss(-2, -3, this.th)) || go > -.25)) this.back = this.th < -1.2 ? 2 : 0; if (this.back === 2 && this.th > -.75) this.back = 0;
-    this.backA += ((this.back === 1 ? 1 : 0) - this.backA) * Math.min(1, dt * 6);
-    if (this.back === 1) { slow = 0; td = -mix(mix(3.25, 2.95, ss(.4, 2.6, bot)) + .22 * clamp(rise / 3, -1, 1), 1.9, ss(-4.6, -2, s)); } else if (this.back === 2) { slow *= .4; td = Math.max(td, -.35); }
-    // keep the board on the face
-    const flat = Math.max(0, this.P.z - this.zT - 1.2); if (flat > 0 && !this.back) td = Math.max(td, .12 * flat); const atLip = this.N.y < mix(.15, .24, ss(-5, -1, s)) * ss(4, 1.5, s) + .10 * ss(1.5, 4, s) || this.u < TIP + 10;
-    if (atLip && this.th > -.1) { const up = this.v * Math.sin(Math.min(this.th, 1.571)); if (s < -6.5 && up > 5.8 && attack && rise > top + (inp.rise === undefined ? 1.2 : 3.8) && this.th > 1.04) return this.launch(up); if (s > 3.3 && s < 9 && attack && up > 2.8) return this.wipe('Pulled over with the lip'); td = Math.min(td, -.55); this.lipT = .35; this.armed = false; }
-    this.lipT = Math.max(0, this.lipT - dt); if (this.lipT > 0 && s > 0) td = Math.min(td, -.35);
-    const lip = this.lipT > 0, rate = clamp(1.25 + .17 * this.v, 1.8, 3.0) * (lip ? 1.4 : this.back === 1 ? .95 : this.back === 2 ? 1.25 : 1), want = clamp((td - this.th) * (lip ? 5 : 6), -rate, rate), gap = Math.abs(want - this.om); this.wish = clamp((td - this.th) * 2.6, -rate, rate); // where he means to go, for the body to lead with
+    const climb = this.v * Math.sin(this.th), hard = inp.hard ? 1.45 : 1; let to = attack ? rise : clamp(rise, dive ? -9 : -bot, top); to -= climb * .15 / hard; if (!dive) to = Math.max(to, -bot - Math.min(0, climb) * .24 / hard); // starts the bottom turn before the bottom
+    let own = to > -bot && to < top, td = Math.atan2(to, behind ? Math.min(ahead, -1.2) : Math.max(ahead, 1.2)); if (!behind) td *= 1 - .3 * slow;
+    // not out onto the flat, and not over the top: level off there, facing the way he is going
+    const level = a => { if (Math.sin(td) < Math.sin(a)) { td = Math.cos(td) < 0 ? Math.PI - a : a; own = false; } }, under = a => { if (Math.sin(td) > -Math.sin(a)) td = Math.cos(td) < 0 ? a - Math.PI : -a; };
+    const flat = Math.max(0, this.P.z - this.zT - 1.2); if (flat > 0) level(Math.min(.9, .12 * flat)); const atLip = this.N.y < mix(.15, .24, ss(-5, -1, s)) * ss(4, 1.5, s) + .10 * ss(1.5, 4, s) || this.u < TIP + 10;
+    if (atLip && Math.sin(this.th) > -.1) { if (s < -6.5 && climb > 5.8 && attack && rise > top + (inp.rise === undefined ? 1.2 : 3.8) && this.th > 1.04 && this.th < 1.9) return this.launch(climb); if (s > 3.3 && s < 9 && attack && climb > 2.8) return this.wipe('Pulled over with the lip'); this.lipT = .35; this.armed = false; under(.55); }
+    this.lipT = Math.max(0, this.lipT - dt); const lip = this.lipT > 0; if (lip && s > 0) under(.35);
+    // the short way round; but turning back he swings down the face, not up over the lip, unless the pointer is clearly up there
+    const TAU = 2 * Math.PI, over = lip ? 2.6 : mix(.3, 1.2, ss(.4, 2, bot)); let d = ((td - this.th) % TAU + TAU + Math.PI) % TAU - Math.PI; { const e = d > 0 ? d - TAU : d + TAU, cost = q => { const a = this.th, b = a + q, lo = Math.min(a, b), n = Math.PI / 2 + TAU * Math.ceil((lo - Math.PI / 2) / TAU); return Math.abs(q) + (n < Math.max(a, b) ? over : 0) - (q * this.om > .3 ? .5 : 0); }; if (cost(e) < cost(d)) d = e; }
+    const rate = 2.4 * hard * (lip ? 1.35 : 1), want = clamp(d * 6, -rate, rate), gap = Math.abs(want - this.om); this.wish = clamp(d * 2.6, -rate, rate); // where he means to go, for the body to lead with
    
     // thrown from one rail to the other again and again at speed, the board catches an edge
-    this.strain = Math.max(0, this.strain - dt * .5); if (gap > 2.2 && want * this.om < 0 && Math.sign(want) !== this.edge) { this.edge = Math.sign(want); if (!lip && this.v > 6) this.strain += .46 * Math.min(1, (gap - 1.2) / 2.6) * (.7 + .3 * ss(7, 12, this.v)); }
-    this.om += (want - this.om) * (1 - Math.exp(-dt * 15)); this.th = clamp(this.th + this.om * dt, -3.5, 2.9);
+    this.strain = Math.max(0, this.strain - dt * .5); if (gap > 2.2 && want * this.om < 0 && Math.sign(want) !== this.edge) { this.edge = Math.sign(want); if (!lip && own && this.v > 6) this.strain += .46 * Math.min(1, (gap - 1.2) / 2.6) * (.7 + .3 * ss(7, 12, this.v)); }
+    this.om += (want - this.om) * (1 - Math.exp(-dt * 15)); this.th += this.om * dt; const fwd = (1 + Math.cos(this.th)) / 2; // 1 down the line, 0 back at the curl
+    { if (fwd < .3) this.out = true; else if (fwd > .9 && (this.v > 6.8 || s < 1) || slow > .2) this.out = false; const w = Math.max(behind ? 1 : 0, ss(.75, .35, fwd), this.out ? .85 : 0); this.backA += (w - this.backA) * Math.min(1, dt * (w > this.backA ? 6 : 2.2)); } // the curl waits for a surfer who turns back to it, until he has come round and has his speed again: see peel()
     // speed: the slope and the pocket push; the rider's weight forward lets it run, weight on the tail stops it
     const dy = Math.cos(this.th) * this.ex.y + Math.sin(this.th) * ey, steep = ss(.15, .75, 1 - Math.max(0, this.N.y)), power = ss(-24, -7, s) * (.3 + .7 * Math.max(steep, .35 * ss(3.2, 0, flat))) * Math.max(0, Math.cos(this.th * .8));
     // Too far out in front, or too far out on the flat, nothing pushes any more: the board slows, settles into the water, and in the end goes under.
-    const dead = this.dead = Math.max(ss(-16.5, -26, s), ss(1.2, 4.2, flat) * ss(-2, -7, s)) * (1 - deepAt(this.x)) * (this.back === 1 ? .35 : 1);
+    const dead = this.dead = Math.max(ss(-16.5, -26, s), ss(1.2, 4.2, flat) * ss(-2, -7, s)) * (1 - deepAt(this.x)) * (1 - .65 * this.backA);
     this.sink = clamp(this.sink + dt * (dead > .12 ? dead * (.16 + .62 * ss(6.4, 3.6, this.v)) : -.9 * ss(3, 5.5, this.v)), 0, 1.05);
-    let pace = 7.15 - .45 * ss(-7, -16, s) + (go > 0 ? 4.3 * ss(-28, -13, s) : 3.4 + .6 * ss(-5, -12, s)) * go; pace = (pace - 4.4 * dead) * (1 - .45 * this.sink); if (this.back) pace = mix(7.4, 5.2, ss(-1.2, -2.6, this.th)); /* deep on the shoulder there is little wave left to push */ if (s > 3 && go > -.35) pace += clamp((s - 5) * .4, -.4, 2.4); const push = (1.4 + 3.4 * power) * (1 + .35 * Math.max(0, go)), brake = 1.0 + 6.4 * slow + 3.2 * dead + 2 * this.sink;
+    let pace = 7.15 - .45 * ss(-7, -16, s) + (go > 0 ? 4.3 * ss(-28, -13, s) : 3.4 + .6 * ss(-5, -12, s)) * go; pace = (pace - 4.4 * dead) * (1 - .45 * this.sink); pace = mix(4.4, pace, ss(.1, .7, fwd)); /* back toward the curl nothing pushes him */ if (s > 3 && go > -.35) pace += clamp((s - 5) * .4, -.4, 2.4); const push = (1.4 + 3.4 * power) * (1 + .35 * Math.max(0, go)), brake = 1.0 + 6.4 * slow + 6 * ss(.7, .2, fwd) + 3.2 * dead + 2 * this.sink;
     let acc = -G * dy * .62 + clamp((pace - this.v) * 1.9, -brake, push) - Math.abs(this.om) * this.v * .030 - flat * .8; if (this.om > .5 && this.h < .45) acc += 3.2 * Math.min(1.3, this.om) * (1 - slow); if (this.v > 11) acc -= (this.v - 11) * .9; if (Math.abs(this.th) > 1.7) acc -= 1.2;
     this.stall += (slow - this.stall) * Math.min(1, dt * 9); this.go = (this.go || 0) + (go - (this.go || 0)) * Math.min(1, dt * 7);
-    this.v = clamp(this.v + acc * dt, 2.5, 14.5); this.bog = this.v < 2.6 && s < 3 && this.popped > 1.5 && this.sink < .1 ? (this.bog || 0) + dt : 0;
+    this.v = clamp(this.v + acc * dt, 2.5, 14.5); this.bog = this.v < 2.6 && s < 3 && this.popped > 1.5 && this.sink < .1 && this.backA < .1 ? (this.bog || 0) + dt : 0;
     // move
-    const cx = Math.cos(this.th) * this.ex.x, tubed = ss(.5, 2.5, s); let up = this.v * Math.sin(this.th); if (up > 0) up *= mix(1, ss(.0, .30, this.N.y), tubed); const lim = mix(-.02, .14, tubed); if (this.N.y < lim) up -= (lim - this.N.y) * 9; /* nobody rides the ceiling */ this.x += this.v * cx * dt; let du = -up / this.mu * dt; const flow = C * .16 * ss(1.5, 6, flat + 1.2); du -= flow / this.mu * dt; this.u = clamp(this.u + du, IC + 6, NU - 60); this.solve();
+    const cx = Math.cos(this.th) * this.ex.x, tubed = ss(.5, 2.5, s); let up = this.v * Math.sin(this.th); if (up > 0) up *= mix(1, ss(.0, .30, this.N.y), tubed); const lim = mix(-.02, .14, tubed); if (this.N.y < lim) up -= (lim - this.N.y) * 9; /* nobody rides the ceiling */ if (up < 0) up *= 1 - .6 * this.backA * ss(-1.5, 1.5, this.P.z - this.zT); /* the wave keeps drawing him in while he comes round */ this.x += this.v * cx * dt; let du = -up / this.mu * dt; const flow = C * .16 * ss(1.5, 6, flat + 1.2); du -= flow / this.mu * dt; this.u = clamp(this.u + du, IC + 6, NU - 60); this.solve();
     if (this.N.y < .06 && this.u < INN + 12) { this.u += (6 + 40 * (.06 - this.N.y)) * dt / Math.max(this.mu, .02) * .05; this.u = Math.min(this.u, INN + 14); this.solve(); this.lipT = Math.max(this.lipT, .12); }
     this.vel.copy(this.ex).multiplyScalar(this.v * Math.cos(this.th)).addScaledVector(this.eu, this.v * Math.sin(this.th));
     this.orient(dt); this.judge(dt); this.dangers(dt, dive);
     this.trailT = (this.trailT || 0) + dt; if (this.trailT > .0225) { this.trailT = 0; const wide = 1 + 1.1 * ss(.5, .12, S.k), back = .74 * S.k, tx = this.x - back * Math.cos(this.th) * this.ex.x; surf(tx, this.u + back * Math.sin(this.th) / this.mu, S.xb, a); this.trail.push({ x: tx, b: a.label + FLOW * (S.ts ?? S.t), w: (.11 + .08 * Math.min(2, Math.abs(this.om))) * S.k * wide, t: S.ts ?? S.t, a: (.55 + .3 * Math.min(1, Math.abs(this.om))) * ss(.05, .7, this.popped), dx: -Math.sin(this.th), db: 1 }); if (this.trail.length > 130) this.trail.shift(); }
   }
+  // the same heading, counted a whole turn on or back
+  wind(a) { this.th += a; if (this.sw) this.sw.a += a; }
   dangers(dt, dive) {
     const S = this.sea, s = this.s, dz = this.tipZ - this.P.z, under = dz > .15 && this.u > INN - 30 && s > 2.2 && this.tipY > this.yT + .15 || (dz > .15 && s > 9 && s < 13.6); const was = this.barrel;
     this.barrel += ((under && s > 3.0 ? 1 : 0) - this.barrel) * Math.min(1, dt * 7); const inside = under && s > 3.4;
@@ -96,7 +99,7 @@ export class Player {
     const w = this.om, dir = Math.abs(w) < .32 ? 0 : Math.sign(w), k = this.sw ??= { d: 0 }; if (k.d && dir !== k.d) { this.score(k, this.th); k.d = 0; } if (dir && !k.d) Object.assign(k, { d: dir, a: this.th, h: this.h, v: this.v, w: 0, top: false }); if (k.d) { k.top ||= this.lipT > 0; k.h = k.d < 0 ? Math.max(k.h, this.h) : Math.min(k.h, this.h); k.v = Math.max(k.v, this.v); k.w = Math.max(k.w, Math.abs(w)); }
     this.wrapT = Math.max(0, (this.wrapT || 0) - dt); }
   score(k, end) { const sw = Math.abs(end - k.a); if (this.popped < 1 || sw < .85) return; const pw = clamp((k.v - 4) / 5.5, .25, 1.4) * clamp(sw / 1.7, .5, 1.5) * clamp(k.w / 1.8, .6, 1.25);
-    if (Math.abs(end) > 1.4 && sw > 1.3) { this.say('Cutback', 1.35 * pw + .3); this.wrapT = 2.6; } else if (Math.abs(k.a) > 1.4 && sw > 1.3 && this.wrapT > 0 && this.s > -2) { this.say('Roundhouse', 1.0 * pw + .3, true); this.wrapT = 0; } else if (Math.abs(k.a) > 1.4) return;
+    if (Math.abs(end) > 1.4 && sw > 1.3) { this.say('Cutback', 1.35 * pw + .3); this.wrapT = 5; } else if (Math.abs(k.a) > 1.4 && sw > 1.3 && this.wrapT > 0 && this.s > -2) { this.say('Roundhouse', 1.0 * pw + .3, true); this.wrapT = 0; } else if (Math.abs(k.a) > 1.4) return;
     else if (k.d < 0 && (k.h > .58 || k.top)) this.say(sw > 1.45 ? 'Off the lip' : 'Top turn', (sw > 1.45 ? 1.45 : .75) * pw, sw > 1.45 && pw > .8); else if (k.d > 0 && k.h < .45 && sw > 1.25) this.say('Bottom turn', .3 * pw); }
   launch(up) { this.mode = 'air'; this.airT = 0; this.spin = 0; this.vel.copy(this.ex).multiplyScalar(this.v * Math.cos(this.th) * .9 + 1.6).addScaledVector(this.eu, up); this.vel.y = Math.min(5.3, Math.max(this.vel.y, up * .72) + .5); this.vel.z = 1.35; this.yaw = Math.atan2(-this.vel.z, this.vel.x) + .9; this.airQ = this.q.clone(); this.airUp = this.N.clone(); this.say('air'); }
   // gap between the rider's head and the face or the lip, so the body leans away before it touches the water
@@ -134,8 +137,8 @@ export class Bot {
     this.t += dt; const s = p.s, i = { x: .75, y: 0, stall: false, go: true }; if (p.mode === 'air') return { x: this.k % 8 === 7 && p.airT < .85 ? -1 : 0, y: 0, stall: false };
     if (p.mode !== 'ride') return i; const T = p.runT % 24;
     if (T > 9 && T < 17.5) { // sit in the barrel: hold back until the lip comes over, keep pace inside, then run for the light
-      i.x = T > 15.5 ? 1 : s < -9 ? -.5 : s < 4.5 ? -.85 : s < 7.5 ? -.1 : .6; i.y = clamp((.36 - p.h) * 1.6, -.6, .6); return i; }
+      i.x = T > 15.5 ? 1 : s < 7.5 ? .1 : .6; i.stall = T < 15.5 && s < 4.5; i.y = clamp((.36 - p.h) * 1.6, -.6, .6); return i; }
     if (s > 3) { i.x = 1; i.y = clamp((.45 - p.h) * 1.4, -.6, .6); return i; }
-    if (this.plan === 'down') { i.x = .3; i.y = -.7; if (p.h < .28) { this.plan = 'up'; this.k++; } } else if (this.plan === 'up') { i.x = .1; i.y = 1; if (p.lipT > 0 || (this.k % 3 && p.h > .82)) { this.plan = s < -9 ? 'cut' : 'down'; this.t = 0; } } else { i.x = -1; i.cut = true; if (this.t > 1.7 || s > -4) this.plan = 'down'; }
+    if (this.plan === 'down') { i.x = .3; i.y = -.7; if (p.h < .28) { this.plan = 'up'; this.k++; } } else if (this.plan === 'up') { i.x = .1; i.y = 1; if (p.lipT > 0 || (this.k % 3 && p.h > .82)) { this.plan = s < -9 ? 'cut' : 'down'; this.t = 0; } } else { i.x = -1; if (p.th < -2.7 || this.t > 1.7 || s > -2.5) this.plan = 'down'; }
     return i; }
 }
